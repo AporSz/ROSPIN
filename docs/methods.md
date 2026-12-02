@@ -65,16 +65,17 @@ The geographic ROI is locked in `config/config.yaml` to **`lat: [-5.0°, +5.0°]
 
 ---
 
-## 5. Event & Baseline Windows
+## 5. Event & Control Windows
 
-All four primary analysis intervals span **24 hours (144 full-disk 10-minute ABI cadences)** in UTC:
+All five analysis intervals span **24 hours (144 full-disk 10-minute ABI cadences)** in UTC, pairing Solar Proton Event (SPE) storms against both a strong **non-SPE X-class flare negative control** (testing prompt X-ray/EUV photons without energetic protons) and a **pre-storm solar-quiet baseline**:
 
 | Key | UTC Start | UTC End | Space-Weather Context |
 | :--- | :--- | :--- | :--- |
-| **`event_1`** | `2024-05-10T18:00:00Z` | `2024-05-11T18:00:00Z` | **AR3664 May 2024 Superstorm & GLE #74:** Captures the sharp $\ge 100\text{ MeV}$ relativistic proton onset (`02:00–10:00 UTC` on May 11) and S2–S3 $\ge 10\text{ MeV}$ peak centered near `2024-05-11T06:00Z`. |
-| **`event_2`** | `2024-05-14T12:00:00Z` | `2024-05-15T12:00:00Z` | **AR3664 X8.7 Flare & Secondary SEP Surge:** Covers the May 14 `16:51 UTC` X8.7 solar flare (western limb, magnetically well-connected) and subsequent high-energy proton enhancement. |
-| **`event_3`** | `2024-06-08T00:00:00Z` | `2024-06-09T00:00:00Z` | **AR3697 June 2024 S3 Radiation Storm:** Driven by the returning AR3664 active region (M9.6 flare), reaching ~1,030 pfu ($\ge 10\text{ MeV}$)—the highest integral proton flux of 2024. |
-| **`baseline`** | `2024-05-01T18:00:00Z` | `2024-05-02T18:00:00Z` | **Pre-Storm Solar-Quiet Control:** Matched early-May solar declination, seasonal SST structure, and satellite viewing geometry prior to AR3664's eruptive sequence, establishing the nominal cosmic-ray and sensor false-alarm floor. |
+| **`event_1`** | `2024-05-10T18:00:00Z` | `2024-05-11T18:00:00Z` | **AR3664 May 2024 Superstorm & GLE #74 (`X5.8`):** Captures the sharp $\ge 100\text{ MeV}$ relativistic proton surge (`0.47 pfu` SGPS L2 peak at `06:19 UTC`) and $\ge 10\text{ MeV}$ storm (`79.6 pfu` at `09:13 UTC`). |
+| **`event_2`** | `2024-05-14T12:00:00Z` | `2024-05-15T12:00:00Z` | **AR3664 Extreme `X8.7` Western-Limb Flare & Elevated SEP Tail:** Covers the Cycle-25 peak `X8.7` flare (`2024-05-14T16:51Z`) embedded in a `46.4 pfu` ($\ge 10\text{ MeV}$) elevated proton tail. |
+| **`event_3`** | `2024-06-08T00:00:00Z` | `2024-06-09T00:00:00Z` | **AR3697 June 2024 High-Fluence Proton Storm (`M9.8`):** Driven by returning region AR3664/3697, reaching `665.1 pfu` ($\ge 10\text{ MeV}$) and `19.7 pfu` ($\ge 50\text{ MeV}$) in GOES-16 SGPS L2—the highest proton fluence of 2024. |
+| **`control_flare`** | `2024-05-05T18:00:00Z` | `2024-05-06T18:00:00Z` | **AR3663 `X4.5` Non-SPE Negative Control:** Intense `X4.5` X-ray flare ($4.46 \times 10^{-4}\ \text{W m}^{-2}$ at `2024-05-06T06:35Z`, during ROI nightside) with flat galactic cosmic-ray proton background ($\le 0.75\text{ pfu}$ at $\ge 10\text{ MeV}$), isolating photon effects from proton hits. |
+| **`baseline`** | `2024-05-01T18:00:00Z` | `2024-05-02T18:00:00Z` | **Pre-Storm Solar-Quiet Control:** Matched early-May solar declination, seasonal SST structure, and `18:00Z–18:00Z` diurnal phase prior to AR3664's eruptive sequence ($\le 0.86\text{ pfu}$ at $\ge 10\text{ MeV}$). |
 
 ---
 
