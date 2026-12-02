@@ -25,10 +25,11 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env` and set `EUMETSAT_CONSUMER_KEY` and
-`EUMETSAT_CONSUMER_SECRET` using credentials from the EUMETSAT Data Store.
-Keep `.env` private; it is excluded from Git. Configure the ROI and event
-windows in `config/config.yaml` before running analyses.
+Copy `.env.example` to `.env` and set `EUMDAC_USER` and `EUMDAC_PW` using
+EUMETSAT Data Store OAuth2 credentials. Older `EUMETSAT_CONSUMER_KEY` and
+`EUMETSAT_CONSUMER_SECRET` credentials are supported as a fallback. Keep
+`.env` private; it is excluded from Git. Configure the ROI and event windows
+in `config/config.yaml` before running analyses.
 
 ## GOES ABI ingestion
 
@@ -46,6 +47,30 @@ Existing cropped scans are skipped on subsequent runs. Full-disk downloads
 are removed from `data/raw_tmp/` after each scan. For a small run, pass
 `--max-scans 3` to process at most three scans per configured band; `--bucket`
 can select another configured satellite bucket.
+
+For GOES-16/GOES-18 cross-validation, download both satellites with the same
+event configuration, then create the nearest-time pairing manifest:
+
+```bash
+python -m src.ingestion.goes_downloader --event event_1 --bucket noaa-goes18
+python -m src.ingestion.align_goes_crossval --event event_1
+```
+
+The manifest is written to `data/exports/<event>_g16_g18_alignment.csv` and
+pairs scans within five minutes by default.
+
+## EUMETSAT MSG/SEVIRI diagnostic
+
+The one-hour May 2024 diagnostic queries the HRSEVIRI collection, downloads
+its first matching product, extracts ZIP bundles, and reports file formats and
+channel availability:
+
+```bash
+python -m src.ingestion.eumetsat_client
+```
+
+By default, downloaded files are retained in `data/raw_tmp/` for inspection.
+Use `--start`, `--end`, `--collection`, or `--output-dir` to change the query.
 
 ## Data flow
 
