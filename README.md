@@ -60,6 +60,23 @@ python -m src.ingestion.align_goes_crossval --event event_1
 The manifest is written to `data/exports/<event>_g16_g18_alignment.csv` and
 pairs scans within five minutes by default.
 
+Validate all four scans in each aligned pair and export per-scan radiance and
+DQF diagnostics for analysis:
+
+```bash
+python -m src.ingestion.crossval_loader --event event_1
+```
+
+For a configured multi-event GOES-16 ingestion and Checkpoint 2 audit, run:
+
+```bash
+python scripts/run_batch_audit.py
+```
+
+Pass `--include-g18` to also ingest GOES-18 for every configured event.
+The runner writes `data/exports/ingestion_audit.csv` and
+`data/exports/checkpoint2_ingestion_summary.md`.
+
 ## EUMETSAT MSG/SEVIRI diagnostic
 
 The one-hour May 2024 diagnostic queries the HRSEVIRI collection, downloads
