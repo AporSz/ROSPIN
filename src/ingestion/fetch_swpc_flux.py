@@ -103,60 +103,118 @@ def clean_flux(arr: np.ndarray) -> np.ndarray:
     return out
 
 
-def _get_1d_channel_array(da: xr.DataArray) -> np.ndarray:
-    """Reduce a channel-bound DataArray across any sensor/telescope dimension to 1D (channel,)."""
-    for dim in da.dims:
-        if "chan" not in dim.lower():
-            da = da.isel({dim: 0})
-    return np.asarray(da.values, dtype=np.float64)
-
-
 def extract_integral_protons(ds_p: xr.Dataset, verbose: bool = False) -> pd.DataFrame:
-    """Compute >10, >50, and >100 MeV integral proton fluxes from GOES-16 SGPS L2."""
+    """Estimate >10, >50, and >100 MeV flux using SGPS spectra and the >500 tail."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=RuntimeWarning)
-
-        # 1. >100 MeV integral channel (average across +X and -X telescopes)
-        int_flux = clean_flux(ds_p["AvgIntProtonFlux"].values)
-        while int_flux.ndim > 1:
-            int_flux = np.nanmean(int_flux, axis=-1)
-        gt100 = int_flux
-
-        # 2. Differential channels (average across telescope/sensor dimension)
         diff_da = ds_p["AvgDiffProtonFlux"]
-        for dim in diff_da.dims:
-            if dim != "time" and "chan" not in dim.lower():
-                diff_da = diff_da.where(diff_da >= 0).mean(dim=dim)
-        diff_flux = clean_flux(diff_da.values)  # shape: (time, channel)
+        channel_dims = [dim for dim in diff_da.dims if "chan" in dim.lower()]
+        if len(channel_dims) != 1 or "time" not in diff_da.dims:
+            raise ValueError("AvgDiffProtonFlux requires time and one channel dimension")
+        channel_dim = channel_dims[0]
+        sensor_dims = [dim for dim in diff_da.dims if dim not in {"time", channel_dim}]
+        diff_values = clean_flux(
+            diff_da.transpose("time", *sensor_dims, channel_dim).values
+        )
+        n_time, n_channel = diff_values.shape[0], diff_values.shape[-1]
+        n_sensor = int(np.prod(diff_values.shape[1:-1])) if sensor_dims else 1
+        diff_values = diff_values.reshape(n_time, n_sensor, n_channel)
 
-    # 3. Separate lower and upper energy bin edges per channel
-    e_low = _get_1d_channel_array(ds_p["DiffProtonLowerEnergy"])
-    e_high = _get_1d_channel_array(ds_p["DiffProtonUpperEnergy"])
+        int_da = ds_p["AvgIntProtonFlux"]
+        if "time" not in int_da.dims or set(int_da.dims) != {"time", *sensor_dims}:
+            raise ValueError("AvgIntProtonFlux dimensions do not match differential sensor dimensions")
+        int_values = clean_flux(
+            int_da.transpose("time", *sensor_dims).values
+        ).reshape(n_time, n_sensor)
 
-    flux_units = str(ds_p["AvgDiffProtonFlux"].attrs.get("units", "")).lower()
-    bound_units = str(ds_p["DiffProtonLowerEnergy"].attrs.get("units", "")).lower()
+        lower_da = ds_p["DiffProtonLowerEnergy"]
+        upper_da = ds_p["DiffProtonUpperEnergy"]
+        if not set(lower_da.dims) <= {*sensor_dims, channel_dim} or not set(upper_da.dims) <= {*sensor_dims, channel_dim}:
+            raise ValueError("Differential energy bounds have unexpected dimensions")
+        lower_values = np.asarray(
+            lower_da.transpose(*sensor_dims, channel_dim).values
+            if sensor_dims else lower_da.transpose(channel_dim).values,
+            dtype=np.float64,
+        ).reshape(n_sensor, n_channel)
+        upper_values = np.asarray(
+            upper_da.transpose(*sensor_dims, channel_dim).values
+            if sensor_dims else upper_da.transpose(channel_dim).values,
+            dtype=np.float64,
+        ).reshape(n_sensor, n_channel)
 
-    e_low_mev = e_low / 1000.0 if "kev" in bound_units else e_low
-    delta_e = e_high - e_low
-    if "kev" in flux_units and "mev" in bound_units:
-        delta_e = delta_e * 1000.0
-    elif "mev" in flux_units and "kev" in bound_units:
-        delta_e = delta_e / 1000.0
+    flux_units = str(diff_da.attrs.get("units", "")).lower()
+    bound_units = str(lower_da.attrs.get("units", "")).lower()
+    if "kev" in bound_units:
+        lower_mev, upper_mev = lower_values / 1000.0, upper_values / 1000.0
+    elif "mev" in bound_units:
+        lower_mev, upper_mev = lower_values, upper_values
+    else:
+        raise ValueError(f"Unsupported differential energy units: {bound_units!r}")
+    if "kev" in flux_units:
+        energy_scale = 1000.0
+    elif "mev" in flux_units:
+        energy_scale = 1.0
+    else:
+        raise ValueError(f"Unsupported differential flux units: {flux_units!r}")
+    if not np.all(np.isfinite(lower_mev)) or not np.all(np.isfinite(upper_mev)):
+        raise ValueError("Differential energy bounds contain non-finite values")
+    if np.any(upper_mev <= lower_mev):
+        raise ValueError("Differential energy upper bounds must exceed lower bounds")
+    centers = np.sqrt(lower_mev * upper_mev)
+    order = np.argsort(centers, axis=1)
+    centers = np.take_along_axis(centers, order, axis=1) * energy_scale
+    diff_values = np.take_along_axis(diff_values, order[None, :, :], axis=2)
+    if np.any(np.diff(centers, axis=1) <= 0):
+        raise ValueError("SGPS differential energy channel centers must be unique")
 
     if verbose:
-        print("SGPS differential lower edges (MeV):", np.round(e_low_mev, 2))
+        print("SGPS differential lower edges by sensor (MeV):", np.round(lower_mev, 2))
         print("SGPS flux units:", flux_units, "| bound units:", bound_units)
 
-    # Integrate differential bins >= threshold and add the >100 MeV integral tail
-    mask_gt50 = e_low_mev >= 45.0
-    mask_gt10 = e_low_mev >= 9.0
+    # SGPS energy channels are broad and overlap. Treat each channel flux as a
+    # spectral sample at its geometric-mean energy, interpolate linearly in
+    # energy between samples, and hold the final sample through 500 MeV. The
+    # product's integral channel is >500 MeV, not >100 MeV.
+    def integral_above(threshold_mev: float) -> np.ndarray:
+        lower = threshold_mev * energy_scale
+        upper = 500.0 * energy_scale
+        per_sensor = np.full((n_time, n_sensor), np.nan)
+        for sensor in range(n_sensor):
+            energies = centers[sensor]
+            lo_index = max(int(np.searchsorted(energies, lower, side="right")) - 1, 0)
+            hi_index = min(int(np.searchsorted(energies, upper, side="left")), n_channel - 1)
+            channel_slice = slice(lo_index, hi_index + 1)
+            sample_energy = energies[channel_slice]
+            sample_flux = diff_values[:, sensor, channel_slice]
+            eligible = (
+                np.all(np.isfinite(sample_flux), axis=1)
+                & np.isfinite(int_values[:, sensor])
+                & (energies[0] <= lower)
+                & (energies[-1] < upper)
+            )
+            interior = sample_energy[(sample_energy > lower) & (sample_energy < upper)]
+            integration_grid = np.concatenate(([lower], interior, [upper]))
+            if integration_grid.size < 2:
+                continue
+            for time_index in np.flatnonzero(eligible):
+                interpolated = np.interp(
+                    integration_grid,
+                    sample_energy,
+                    sample_flux[time_index],
+                )
+                per_sensor[time_index, sensor] = (
+                    np.trapezoid(interpolated, integration_grid)
+                    + int_values[time_index, sensor]
+                )
+        counts = np.isfinite(per_sensor).sum(axis=1)
+        result = np.full(n_time, np.nan)
+        valid = counts > 0
+        result[valid] = np.nansum(per_sensor, axis=1)[valid] / counts[valid]
+        return result
 
-    gt50 = np.nansum(diff_flux[:, mask_gt50] * delta_e[mask_gt50], axis=1) + gt100
-    gt10 = np.nansum(diff_flux[:, mask_gt10] * delta_e[mask_gt10], axis=1) + gt100
-
-    all_nan = np.all(np.isnan(diff_flux), axis=1) & np.isnan(gt100)
-    gt50[all_nan] = np.nan
-    gt10[all_nan] = np.nan
+    gt10 = integral_above(10.0)
+    gt50 = integral_above(50.0)
+    gt100 = integral_above(100.0)
 
     return pd.DataFrame({
         "time": pd.to_datetime(ds_p["time"].values, utc=True),

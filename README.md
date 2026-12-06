@@ -1,6 +1,6 @@
 # Dr. Equator
 
-Dr. Equator is a reproducible research scaffold for studying satellite detector
+Dr. Equator is a research pipeline for studying satellite detector
 “snow” anomalies using GOES-16/18 ABI L1b scans, SWPC space-weather archives,
 and EUMETSAT MSG/SEVIRI data. The analysis is intended to quantify data-quality
 flags, local outliers, and dark-target noise, then produce figures for papers
@@ -12,10 +12,10 @@ and presentations.
 - `docs/`: science framing, off-disk masking diagnostics, and metric methodology.
 - `data/`: temporary inputs, cropped/processed data, SWPC archives, and exports.
 - `notebooks/`: exploratory ABI scan inspection.
-- `src/ingestion/`: GOES and EUMETSAT acquisition scaffolds.
-- `src/analysis/`: anomaly metrics and statistical-analysis scaffolds.
-- `src/visualization/`: shared plot style and figure-generation scaffold.
-- `tests/`: unit and synthetic-injection test scaffolds.
+- `src/ingestion/`: GOES, SWPC, and EUMETSAT acquisition tools.
+- `src/analysis/`: per-scan anomaly metrics and statistical analysis.
+- `src/visualization/`: shared plot style and publication-figure generation.
+- `tests/`: unit, synthetic-injection, and offline pipeline tests.
 
 ## Setup
 
@@ -26,11 +26,11 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env` and set `EUMDAC_USER` and `EUMDAC_PW` using
-EUMETSAT Data Store OAuth2 credentials. Older `EUMETSAT_CONSUMER_KEY` and
-`EUMETSAT_CONSUMER_SECRET` credentials are supported as a fallback. Keep
-`.env` private; it is excluded from Git. Configure the ROI and event windows
-in `config/config.yaml` before running analyses.
+The GOES/SWPC pipeline uses public NOAA archives and requires no credentials.
+Only the optional EUMETSAT diagnostic needs credentials: copy `.env.example`
+to `.env` and set `EUMDAC_USER` and `EUMDAC_PW` (older consumer credentials
+are supported as a fallback). Keep `.env` private; it is excluded from Git.
+Event windows and the current ROI are in `config/config.yaml`.
 
 ## GOES ABI ingestion
 
@@ -76,6 +76,84 @@ python scripts/run_batch_audit.py
 Pass `--include-g18` to also ingest GOES-18 for every configured event.
 The runner writes `data/exports/ingestion_audit.csv` and
 `data/exports/checkpoint2_ingestion_summary.md`.
+Event names are loaded from `config/config.yaml`. The audit records configured
+and stored ROI bounds so historical scans cropped to an earlier ROI are visible
+rather than silently treated as matching the current configuration.
+
+## Analysis, freeze outputs, and clean-run sequence
+
+The generated freeze snapshot (2026-12-06) contains 1,726 per-scan metric rows,
+48 statistics rows, and four PNG figures. Processed NetCDF and Parquet files
+are ignored by Git; generated CSVs and figures are untracked until staged. A clean clone therefore
+does not contain this data snapshot. Obtain the exact processed snapshot to
+reproduce the numbers below. Re-downloading event_1 with the current config
+will crop it to `[-5, 5] × [-110, -100]`, whereas the snapshot's event_1
+G16/G18 scans were historically cropped to `[-5, 5] × [-95, -85]`.
+The generated metrics and ingestion audit preserve and flag that provenance
+difference; the source data have not been re-cropped.
+
+For a fresh acquisition, first download configured G16 events and event_1 G18;
+then regenerate analysis outputs. `run_batch_audit.py` performs G16 ingestion
+as well as writing the audit, so it is run once before analysis and once at the
+end to refresh the final audit:
+
+```bash
+# Acquire configured G16 windows (event_3 C13 has two NOAA-unavailable scans).
+python scripts/run_batch_audit.py
+python -m src.ingestion.goes_downloader --event event_1 --bucket noaa-goes18
+
+# Fetch GOES-16 XRS/SGPS archives for configured UTC dates.
+python -m src.ingestion.fetch_swpc_flux
+
+# Process 2-D scalar-t scans and export CSV/Parquet per-scan metrics.
+python -m src.analysis.metrics
+
+# Join metrics to SWPC flux and calculate lag/bootstrap/permutation summaries.
+python -m src.analysis.stats
+
+# Generate the four publication figures.
+python -m src.visualization.make_figures
+
+# Refresh the final configured-event ingestion and ROI audit.
+python scripts/run_batch_audit.py
+```
+
+The generated outputs are
+[`data/exports/all_events_metrics.csv`](data/exports/all_events_metrics.csv),
+`data/exports/all_events_metrics.parquet`,
+[`data/exports/stats_summary.csv`](data/exports/stats_summary.csv),
+[`data/exports/ingestion_audit.csv`](data/exports/ingestion_audit.csv), and
+the following generated figures:
+
+- [`figures/figure_1_method_and_injection.png`](figures/figure_1_method_and_injection.png)
+- [`figures/figure_2_event1_timeseries.png`](figures/figure_2_event1_timeseries.png)
+- [`figures/figure_3_event_comparison.png`](figures/figure_3_event_comparison.png)
+- [`figures/figure_4_cross_validation_and_lags.png`](figures/figure_4_cross_validation_and_lags.png)
+
+The current scan coverage is:
+
+| Event | G16 C02 / C13 | G18 C02 / C13 |
+| :--- | :---: | :---: |
+| `baseline` | 144 / 144 | — |
+| `control_flare` | 144 / 144 | — |
+| `event_1` | 144 / 144 | 144 / 144 |
+| `event_2` | 144 / 144 | — |
+| `event_3` | 144 / 142 | — |
+
+The event_3 C13 scans at `2024-06-08T05:10Z` and `09:10Z` were absent from the
+NOAA archive on retry. GOES-18 was ingested only for event_1. The 48-row stats
+export searches -180 to +180 minutes, uses 500 block-bootstrap resamples
+(block size 6) and 500 circular shifts (seed 42), and reports group-mean
+outlier-rate intervals rather than event-minus-control intervals. Its smallest
+nominal p-value is 0.041916 (event_1 G18 C02 / reconstructed `proton_gt10`,
++110 min, `r=0.792646`, n=72); it is one of 48 unadjusted tests and is
+confounded by event_1's historical ROI. Do not treat it as confirmatory.
+
+The proton thresholds are reconstructed estimates from SGPS differential
+channels using sensor-specific energy bounds and the measured `>500 MeV`
+channel; they are not direct NOAA `>10`, `>50`, or `>100 MeV` integral
+measurements. For the complete generated peak table, intervals, and all 48 lag
+results, see [`docs/paper_draft.md`](docs/paper_draft.md).
 
 ## EUMETSAT MSG/SEVIRI diagnostic
 
@@ -97,17 +175,19 @@ S3 / EUMETSAT -> src/ingestion -> data/processed -> src/analysis
               -> data/exports -> src/visualization
 ```
 
-The ingestion pipeline is intended to crop GOES scans to the configured ROI
-before removing temporary full-disk downloads. Processed data should follow a
-stable schema; exported arrays and tables are intended as inputs to figure
-generation.
+The ingestion pipeline crops GOES scans before removing temporary full-disk
+downloads. Each processed scan stores 2-D `Rad(y,x)` and `DQF(y,x)` arrays plus
+a scalar UTC `t`; the metrics CLI reads this schema and exports per-scan
+diagnostics with ROI and projection metadata.
 
 ## Methodology
 
 Because NOAA Level-1b ground processing masks off-disk deep-space pixels in
 `ABI-L1b-RadF` (`_FillValue = 4095`, `DQF = -1`), Dr. Equator uses a dual-band
-open-ocean dark-target strategy combining nightside `C02` ($0.64\ \mu\text{m}$
+open-ocean dark-target strategy combining astronomical nightside `C02` ($0.64\ \mu\text{m}$
 VNIR, $0.5\text{ km}$) and continuous `C13` ($10.3\ \mu\text{m}$ IR,
 $2.0\text{ km}$) at native spatial resolution. Full details on DQF partitioning,
 $>5\hat{\sigma}_{\text{MAD}}$ local-median spike detection, ROI selection, and
 2024 SPE/baseline windows are documented in [`docs/methods.md`](docs/methods.md).
+C02 night labels use scan-time solar zenith angle at the stored ROI center;
+`rad_std` is retained as a diagnostic and is not the day/night classifier.

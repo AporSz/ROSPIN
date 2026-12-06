@@ -121,14 +121,13 @@ def _scan_diagnostics(path: Path) -> dict[str, int | float]:
     except (OSError, ValueError, KeyError) as exc:
         raise ValueError(f"Could not validate GOES scan {path}: {exc}") from exc
 
-    finite_rad = np.isfinite(rad)
-    finite_dqf = np.isfinite(dqf)
-    valid_rad = rad[finite_rad]
+    on_disk = np.isfinite(rad) & np.isfinite(dqf) & (dqf >= 0)
+    valid_rad = rad[on_disk]
     return {
-        "finite_pixel_count": int(finite_rad.sum()),
+        "finite_pixel_count": int(on_disk.sum()),
         "dqf0_fraction": (
-            float(np.count_nonzero(dqf[finite_dqf] == 0) / finite_dqf.sum())
-            if finite_dqf.any()
+            float(np.count_nonzero(dqf[on_disk] == 0) / on_disk.sum())
+            if on_disk.any()
             else math.nan
         ),
         "rad_median": float(np.median(valid_rad)) if valid_rad.size else math.nan,
