@@ -16,11 +16,11 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import yaml
+import xarray as xr
 
 from src.ingestion.goes_downloader import parse_utc_timestamp, scan_start_time
 
 
-EVENT_NAMES = ("event_1", "event_2", "event_3", "baseline")
 CADENCE = timedelta(minutes=10)
 AUDIT_FIELDS = (
     "event",
@@ -37,6 +37,9 @@ AUDIT_FIELDS = (
     "event_processed_bytes",
     "processed_total_bytes",
     "raw_tmp_nc_count",
+    "config_roi",
+    "data_roi",
+    "roi_match_config",
     "status",
     "ingestion_error",
 )
@@ -90,6 +93,35 @@ def _directory_size(path: Path) -> int:
     return sum(file.stat().st_size for file in path.rglob("*") if file.is_file())
 
 
+def _event_names(config: dict[str, Any]) -> tuple[str, ...]:
+    events = config.get("events", {})
+    if not isinstance(events, dict):
+        raise ValueError("Configuration events section must be a mapping")
+    return tuple(name for name, value in events.items() if isinstance(value, dict))
+
+
+def _roi_summary(event_root: Path, satellite: str) -> tuple[str, bool | None]:
+    roi_attrs = ("roi_lat_min", "roi_lat_max", "roi_lon_min", "roi_lon_max")
+    band_values: list[tuple[float, ...]] = []
+    for band in ("C13", "C02"):
+        files = sorted((event_root / satellite / band).glob("*.nc"))
+        if not files:
+            continue
+        try:
+            with xr.open_dataset(files[0], engine="h5netcdf") as dataset:
+                band_values.append(tuple(float(dataset.attrs[key]) for key in roi_attrs))
+        except (OSError, KeyError, TypeError, ValueError):
+            return "unavailable", False
+    if not band_values:
+        return "unavailable", None
+    unique = set(band_values)
+    text = ";".join(
+        ",".join(f"{coordinate:g}" for coordinate in value)
+        for value in sorted(unique)
+    )
+    return text, len(unique) == 1
+
+
 def collect_audit_rows(
     config: dict[str, Any],
     *,
@@ -106,7 +138,18 @@ def collect_audit_rows(
     processed_total = _directory_size(processed_root)
     ingestion_errors = ingestion_errors or {}
 
-    for event_name in EVENT_NAMES:
+    config_roi = config.get("goes", {}).get("roi_lat_lon", {})
+    config_roi_values = (
+        tuple(float(config_roi[key]) for key in ("lat_min", "lat_max", "lon_min", "lon_max"))
+        if isinstance(config_roi, dict)
+        and all(key in config_roi for key in ("lat_min", "lat_max", "lon_min", "lon_max"))
+        else None
+    )
+    config_roi_text = (
+        ",".join(f"{value:g}" for value in config_roi_values)
+        if config_roi_values else ""
+    )
+    for event_name in _event_names(config):
         event = events.get(event_name)
         if not isinstance(event, dict):
             event = {}
@@ -130,6 +173,9 @@ def collect_audit_rows(
                     "event_processed_bytes": event_size,
                     "processed_total_bytes": processed_total,
                     "raw_tmp_nc_count": raw_count,
+                    "config_roi": "",
+                    "data_roi": "",
+                    "roi_match_config": "",
                     "status": "waiting_for_timestamps",
                     "ingestion_error": "; ".join(ingestion_errors.get(event_name, [])),
                 }
@@ -164,10 +210,21 @@ def collect_audit_rows(
                     "event_processed_bytes": event_size,
                     "processed_total_bytes": processed_total,
                     "raw_tmp_nc_count": raw_count,
+                    "config_roi": config_roi_text,
+                    "data_roi": "",
+                    "roi_match_config": "",
                     "status": "complete" if not c13_missing and not c02_missing else "incomplete",
                     "ingestion_error": "; ".join(ingestion_errors.get(event_name, [])),
                 }
             )
+            data_roi, bands_agree = _roi_summary(event_root, satellite)
+            rows[-1]["data_roi"] = data_roi
+            if bands_agree is not None and config_roi_values is not None:
+                roi_matches = (
+                    bands_agree
+                    and data_roi == ",".join(f"{value:g}" for value in config_roi_values)
+                )
+                rows[-1]["roi_match_config"] = str(roi_matches).lower()
     return rows
 
 
@@ -192,7 +249,7 @@ def render_markdown_report(
         "| Event | UTC window | Expected / band | G16 C13 / C02 | G16 missing C13 / C02 | G18 C13 / C02 | G18 missing C13 / C02 | Processed footprint | Status |",
         "|---|---|---:|---:|---:|---:|---:|---:|---|",
     ]
-    for event_name in EVENT_NAMES:
+    for event_name in _event_names(config):
         event_cfg = config.get("events", {}).get(event_name, {}) or {}
         g16 = by_event.get(event_name, {}).get("G16")
         g18 = by_event.get(event_name, {}).get("G18")
@@ -256,7 +313,11 @@ def render_markdown_report(
         f"[{configured_roi.get('lat_min')}, {configured_roi.get('lat_max')}]° "
         f"latitude × [{configured_roi.get('lon_min')}, {configured_roi.get('lon_max')}]° longitude"
     )
-    alignment_max = _alignment_max_offset(alignment_manifest)
+    alignment_max = (
+        _alignment_max_offset(alignment_manifest)
+        if alignment_manifest.is_file()
+        else None
+    )
     lines.extend(
         [
             "",
@@ -265,16 +326,18 @@ def render_markdown_report(
             "EUMETSAT `EO:EUM:DAT:MSG:HRSEVIRI` access was blocked by the "
             "GeneralLicense/NRTLicense HTTP 403 response. Per Trigger C, the "
             "project stopped EUMETSAT API ingestion and pivoted cross-validation "
-            "to GOES-16 (75.2°W) versus GOES-18 (137.0°W). The historical "
-            "event_1 comparison used the equatorial Pacific ROI "
-            "`[-5°, 5°] × [-95°, -85°]`; it produced 144/144 aligned pairs with "
-            f"a maximum absolute scan-time offset of {alignment_max:.1f}s "
-            "(within the reported ≤1.7s).",
+            "to GOES-16 versus GOES-18. "
+            + (
+                f"The event_1 manifest contains 144/144 aligned pairs with a maximum "
+                f"absolute scan-time offset of {alignment_max:.1f}s."
+                if alignment_max is not None
+                else "No event_1 alignment manifest was found."
+            ),
             "",
-            f"The current `config/config.yaml` ROI is {roi_text}. This is the "
-            "configured region used for any newly ingested event windows; the "
-            "historical Trigger C result above describes the existing event_1 "
-            "alignment manifest.",
+            f"The configured ROI is {roi_text}. Each event's stored ROI and "
+            "whether its band products agree with the configuration are recorded "
+            "in `ingestion_audit.csv`; historical products are not silently "
+            "treated as matching the configured ROI.",
             "",
             "## Storage and temporary-file audit",
             "",
@@ -372,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
 
         events = config.get("events", {})
         ingestion_errors: dict[str, list[str]] = {}
-        for event_name in EVENT_NAMES:
+        for event_name in _event_names(config):
             event = events.get(event_name, {}) if isinstance(events, dict) else {}
             if not isinstance(event, dict) or _parse_window(event, event_name) is None:
                 print(f"Skipping {event_name}: start/end timestamps are not populated")

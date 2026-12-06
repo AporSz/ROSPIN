@@ -112,10 +112,10 @@ def test_all_offdisk_scan_returns_nans_safely():
     assert np.isnan(metrics["outlier_rate_ppm"])
 
 
-def test_process_abi_dataset_and_c02_nightside_guard():
-    """Verify multi-scan xr.Dataset ingestion and C02 nightside vs. daytime flagging."""
+def test_process_abi_dataset_classifies_nightside_from_solar_geometry():
+    """Verify C02 night status follows scan time and configured ROI, not scene std."""
     rng = np.random.default_rng(99)
-    times = pd.date_range("2024-05-11T03:00:00Z", periods=2, freq="10min")
+    times = pd.to_datetime(["2024-05-11T03:00:00Z", "2024-05-11T15:00:00Z"])
 
     # Scan 0: nightside dark target (std ~ 0.55); Scan 1: daytime bright clouds (std ~ 30.0)
     rad_night = rng.normal(0.0, 0.55, size=(50, 50)).astype(np.float32)
@@ -131,7 +131,12 @@ def test_process_abi_dataset_and_c02_nightside_guard():
         coords={"time": times.tz_localize(None)},
     )
 
-    df = process_abi_dataset(ds, satellite="G16", band="C02")
+    df = process_abi_dataset(
+        ds,
+        satellite="G16",
+        band="C02",
+        roi_lat_lon={"lat_min": -5, "lat_max": 5, "lon_min": -110, "lon_max": -100},
+    )
 
     assert len(df) == 2
     assert list(df["satellite"]) == ["G16", "G16"]
@@ -139,3 +144,13 @@ def test_process_abi_dataset_and_c02_nightside_guard():
     assert bool(df.loc[0, "is_nightside"]) is True
     assert bool(df.loc[1, "is_nightside"]) is False
     assert "outlier_rate_ppm" in df.columns
+    assert "rad_std" in df.columns
+
+
+def test_dqf_denominator_requires_finite_radiance():
+    rad = np.ones((10, 10), dtype=float)
+    dqf = np.zeros((10, 10), dtype=float)
+    rad[0, 0] = np.nan
+    metrics = compute_scan_metrics(rad, dqf)
+    assert metrics["n_valid_on_disk"] == 99
+    assert metrics["dqf_nonzero_frac"] == 0

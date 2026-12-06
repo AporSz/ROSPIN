@@ -68,9 +68,9 @@ def test_crossval_summary_validates_files_and_reports_qc_metrics(tmp_path):
     )
 
     assert len(rows) == 1
-    assert rows[0]["g16_c13_finite_pixel_count"] == 3
-    assert rows[0]["g16_c13_dqf0_fraction"] == "0.5"
-    assert rows[0]["g16_c13_rad_median"] == "2"
+    assert rows[0]["g16_c13_finite_pixel_count"] == 2
+    assert rows[0]["g16_c13_dqf0_fraction"] == "1"
+    assert rows[0]["g16_c13_rad_median"] == "1.5"
     assert rows[0]["roi_center_is_daylight"] is True
     assert (event_root / "G18/C02/scan.nc").is_file()
 
@@ -148,7 +148,7 @@ def test_batch_audit_counts_slots_and_renders_checkpoint_summary(tmp_path):
     assert "GeneralLicense/NRTLicense HTTP 403" in report
     assert "144/144 aligned pairs" in report
     assert "2024-05-10T18:10:00Z" in report
-    assert "current `config/config.yaml` ROI is [-5, 5]° latitude" in report
+    assert "configured ROI is [-5, 5]° latitude" in report
     assert "[-110, -100]° longitude" in report
     assert "## Ingestion errors" in report
     assert "noaa-goes16: downloader exited with status 2" in report

@@ -24,7 +24,7 @@ To replace off-disk space views without introducing false positives from sharp c
 
 | Channel | Wavelength & Type | Native Grid (Full Disk) | Role in Anomaly Detection |
 | :--- | :--- | :--- | :--- |
-| **`C02`** (Band 2) | $0.64\ \mu\text{m}$ Visible/VNIR | $0.5\text{ km}$ $(21696 \times 21696)$ | **Primary nightside dark target.** Absence of solar illumination yields a zero-centered, scene-free detector noise baseline. Diagnostic verification on a $200 \times 200$ equatorial Pacific box ($40{,}000$ pixels at `03:00 UTC`, May 10, 2024) confirmed 100% finite `DQF = 0` pixels with $\text{median} = 0.0099$, $\sigma = 0.5518$, and range $[-1.893, 2.072]$. Daytime solar contamination is excluded automatically whenever spatial dispersion exceeds $\sigma_{\text{Rad}} \ge 2.5$ (`is_nightside = False`). |
+| **`C02`** (Band 2) | $0.64\ \mu\text{m}$ Visible/VNIR | $0.5\text{ km}$ $(21696 \times 21696)$ | **Primary nightside dark target.** Nightside is now classified from scan-time solar zenith angle at the stored ROI center (`SZA > 90°`); radiance standard deviation is retained as a diagnostic only. This avoids treating a low-contrast daytime scene as night based on spatial dispersion alone. |
 | **`C13`** (Band 13) | $10.3\ \mu\text{m}$ Clean IR Window | $2.0\text{ km}$ $(5424 \times 5424)$ | **Continuous 24-hour thermal reference.** Provides uninterrupted 10-minute cadence across both daytime and nighttime intervals over thermally uniform tropical ocean, where smooth sea-surface temperature (SST) gradients are removed by local spatial high-pass filtering. |
 
 ---
@@ -36,7 +36,7 @@ To replace off-disk space views without introducing false positives from sharp c
 
 ### Data Quality Flag (`DQF`) Partitioning
 For each cropped scan:
-1. **Off-disk exclusion:** Pixels with non-finite `DQF` or `DQF < 0` (`-1` space fill) are excluded; remaining pixels define valid on-disk count $N_{\text{valid}}$.
+1. **Off-disk exclusion:** Pixels without finite radiance, finite `DQF`, or with `DQF < 0` (`-1` space fill) are excluded; joint-valid pixels define on-disk count $N_{\text{valid}}$.
 2. **Operational flag tracking:** The overall flagged fraction (`dqf_nonzero_frac`) and individual flag-code fractions (`dqf_1_frac` through `dqf_4_frac`, covering conditionally usable, out-of-range, no-value, and focal-plane temperature threshold exceedance codes) are recorded over $N_{\text{valid}}$.
 3. **Pre-filter masking:** Only finite `DQF == 0` pixels ($N_{\text{good}}$) are eligible for unflagged snow detection. Before applying the $3 \times 3$ spatial filter, non-`DQF == 0` pixels are filled with the scan's `DQF == 0` scene median so saturated or flagged defects cannot bleed across $3 \times 3$ neighborhoods.
 
@@ -81,5 +81,5 @@ All five analysis intervals span **24 hours (144 full-disk 10-minute ABI cadence
 
 ## 6. Space-Weather Ground Truth & Statistical Controls
 
-- **X-ray and energetic proton drivers (`src/ingestion/fetch_swpc_flux.py`):** 1-minute GOES-16 L2 `xrsf-l2-avg1m_science` (`xrsa_flux`, `xrsb_flux` gated on `xrsb_flag == 0`) and `sgps-l2-avg1m` proton fluxes (`proton_gt10`, `proton_gt50`, `proton_gt100`, reconstructed by integrating differential channels above $10$ and $50\text{ MeV}$ onto the $+X/-X$ telescope-averaged $>100\text{ MeV}$ integral channel).
+- **X-ray and energetic proton drivers (`src/ingestion/fetch_swpc_flux.py`):** 1-minute GOES-16 L2 `xrsf-l2-avg1m_science` (`xrsa_flux`, `xrsb_flux` gated on `xrsb_flag == 0`) and `sgps-l2-avg1m` proton fluxes. The SGPS `AvgIntProtonFlux` channel is **>500 MeV**, not >100 MeV. For each sensor independently, the code treats broad overlapping differential channels as samples at their geometric-mean energies, linearly interpolates flux in energy, integrates from 10/50/100 MeV through 500 MeV, holds the highest differential sample constant to 500 MeV, adds the measured >500 MeV integral channel, and then averages the sensor-level estimates. These are reconstructed estimates with an explicit high-energy extrapolation, not directly measured >10/>50/>100 integral channels.
 - **Autocorrelation-aware inference (`src/analysis/stats.py`):** Because magnetospheric particle fluxes and 10-minute cloud/radiance series exhibit strong serial autocorrelation, naive *i.i.d.* *p*-values inflate significance. Associations and event-minus-baseline differences are evaluated with lag cross-correlation, moving block bootstrap confidence intervals, and circular time-shift permutation tests that preserve exact power spectra.

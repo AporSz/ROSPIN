@@ -76,29 +76,24 @@ def test_clean_flux_masks_negative_sentinels():
 
 
 def test_extract_integral_protons_kev_and_telescope_averaging():
-    """Verify differential keV integration + >100 MeV tail across two SGPS telescopes."""
+    """Verify each sensor's keV spectrum plus the SGPS >500 MeV integral tail."""
     times = pd.date_range("2024-05-11T06:00:00Z", periods=3, freq="1min").tz_localize(None)
 
-    # 3 channels in keV: [1000-5000] (<10 MeV), [10000-30000] (10-30 MeV), [50000-100000] (50-100 MeV)
-    e_low = np.array([[1000.0, 10000.0, 50000.0], [1000.0, 10000.0, 50000.0]])
-    e_high = np.array([[5000.0, 30000.0, 100000.0], [5000.0, 30000.0, 100000.0]])
+    e_low = np.array([[1_000.0, 50_000.0, 200_000.0], [1_500.0, 80_000.0, 300_000.0]])
+    e_high = np.array([[5_000.0, 100_000.0, 400_000.0], [6_000.0, 120_000.0, 500_000.0]])
 
-    # Shape: (time=3, sensor=2, diff_chan=3), units in protons/(cm^2 s sr keV)
+    # Shape: (time=3, sensor=2, channel=3), units in protons/(cm^2 s sr keV).
     diff_flux = np.zeros((3, 2, 3), dtype=np.float64)
-    # t=0: sensor 0 and sensor 1 average to [0.1, 0.002, 0.0004] / keV
-    diff_flux[0, 0, :] = [0.1, 0.001, 0.0002]
-    diff_flux[0, 1, :] = [0.1, 0.003, 0.0006]
-    # t=1: sensor 1 is negative fill (-9999), so sensor 0 [0.05, 0.001, 0.0001] is used
-    diff_flux[1, 0, :] = [0.05, 0.001, 0.0001]
+    diff_flux[0, :, :] = 0.001
+    diff_flux[1, 0, :] = 0.001
     diff_flux[1, 1, :] = [-9999.0, -9999.0, -9999.0]
-    # t=2: all sentinel fill -> should produce NaN
     diff_flux[2, :, :] = -9999.0
 
-    # Integral >100 MeV channel across 2 telescopes: shape (time=3, sensor=2)
+    # SGPS AvgIntProtonFlux is the >500 MeV channel, not >100 MeV.
     int_flux = np.array(
         [
-            [4.0, 6.0],        # mean = 5.0 pfu
-            [2.0, -9999.0],    # mean = 2.0 pfu
+            [4.0, 6.0],
+            [2.0, -9999.0],
             [-9999.0, -9999.0],
         ],
         dtype=np.float64,
@@ -132,21 +127,14 @@ def test_extract_integral_protons_kev_and_telescope_averaging():
 
     df = extract_integral_protons(ds)
 
-    # t=0:
-    #   chan1 (10-30 MeV): 0.002 * 20_000 keV = 40.0
-    #   chan2 (50-100 MeV): 0.0004 * 50_000 keV = 20.0
-    #   gt100 = 5.0 -> gt50 = 25.0, gt10 = 65.0
-    assert np.isclose(df.loc[0, "proton_gt100"], 5.0)
-    assert np.isclose(df.loc[0, "proton_gt50"], 25.0)
-    assert np.isclose(df.loc[0, "proton_gt10"], 65.0)
-
-    # t=1:
-    #   chan1: 0.001 * 20_000 = 20.0; chan2: 0.0001 * 50_000 = 5.0; gt100 = 2.0
-    assert np.isclose(df.loc[1, "proton_gt100"], 2.0)
-    assert np.isclose(df.loc[1, "proton_gt50"], 7.0)
-    assert np.isclose(df.loc[1, "proton_gt10"], 27.0)
-
-    # t=2: all missing -> NaN across all three integral outputs
+    # A flat 1e-3 differential spectrum integrates to the threshold interval.
+    # Average the separately integrated telescope results, including the >500 MeV tail.
+    assert np.isclose(df.loc[0, "proton_gt10"], 495.0)
+    assert np.isclose(df.loc[0, "proton_gt50"], 455.0)
+    assert np.isclose(df.loc[0, "proton_gt100"], 405.0)
+    assert np.isclose(df.loc[1, "proton_gt10"], 492.0)
+    assert np.isclose(df.loc[1, "proton_gt50"], 452.0)
+    assert np.isclose(df.loc[1, "proton_gt100"], 402.0)
     assert np.isnan(df.loc[2, "proton_gt10"])
     assert np.isnan(df.loc[2, "proton_gt50"])
     assert np.isnan(df.loc[2, "proton_gt100"])
