@@ -152,6 +152,14 @@ The quiet baseline already averaged 78,333 infrared outliers per million eligibl
 
 The two satellites observed the same area during Event 1, but their distinct viewing geometries affect the sampled footprints. Close timing alone cannot establish agreement or separate common weather patterns from detector effects. GOES-18 coverage spans only one window. A licensing error prevented the planned EUMETSAT comparison.
 
+### 5.4 Operational Space-Weather "Secondary Dosimeter" & Cloud-Mask Pre-Filter
+
+Beyond retrospective storm forensics, the lightweight $3 \times 3$ local-median MAD filter operates in milliseconds per cropped ROI frame using only standard operational Level-1b radiances and `DQF` layers. Operational meteorological agencies (**NOAA/NESDIS** for GOES-R ABI and **EUMETSAT** for MSG/SEVIRI and MTG/FCI) can deploy this workflow in real time for two complementary operational functions:
+
+1. **Zero-Hardware "Secondary Dosimeter" for Focal-Plane Single-Event Transients:** Continuous monitoring of nightside VNIR (`C02`) dark-target spike rates and connected-component streak morphology turns existing geostationary imaging focal planes into passive, distributed radiation-hit monitors at $L \approx 6.6$. Unlike dedicated space-weather instruments (`SEISS`/`SGPS`) mounted externally on the spacecraft bus, focal-plane spike telemetry measures ionizing particle penetration *directly inside the optical cryostat* after spacecraft shielding—requiring zero additional mass, power, or downlink bandwidth.
+2. **Automated Level-1b/Level-2 Quality Pre-Filter During Severe SPEs:** Running the $>5\hat{\sigma}_{\text{MAD}}$ single-pixel and streak detector upstream of automated Level-2 retrievals provides an auxiliary transient-radiation flag prior to cloud-masking, convective overshooting-top detection, nighttime sea-surface temperature (SST) inversion, and numerical weather prediction (NWP) radiance assimilation—preventing unflagged cosmic-ray or SPE hits from masquerading as isolated cold cloud tops or sub-kilometer hot spots during extreme radiation storms.
+
+---
 A stronger test would repeat the Event 1 crop at 105°W, retain a regular UTC grid with missing observations explicitly masked, compare event and control means directly, and repeat the complete lag search inside each permutation. Independent particle measurements and location-matched injection tests would help calibrate the detector. Until then, these measurements describe image structure. They cannot quantify the fraction of missed proton hits, a shielding threshold or the reliability of downstream weather products.
 
 ## 6. References

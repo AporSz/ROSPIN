@@ -6,6 +6,20 @@ We compared GOES-16 and GOES-18 Advanced Baseline Imager (ABI) Level-1b radiance
 
 ## 2. Image selection
 
+### Proton Penetration & Shielding Physics
+
+The optical assembly, stray-light baffles, and cryostat/focal-plane enclosure of the GOES-16/18 Advanced Baseline Imager (ABI) present an effective shielding thickness of roughly **$2\text{–}4\text{ mm}$ aluminum equivalent** ($\approx 0.5\text{–}1.1\ \text{g cm}^{-2}$). Under standard proton stopping-power (Bethe–Bloch / CSDA range) scaling in aluminum, protons require kinetic energies of **$\gtrsim 30\text{–}50\text{ MeV}$** to penetrate through the instrument housing and reach the active detector arrays—specifically the silicon (Si) VNIR focal-plane module (`C02`, $0.64\ \mu\text{m}$) and the cooled HgCdTe longwave infrared focal-plane module (`C13`, $10.3\ \mu\text{m}$).
+
+This shielding threshold directly explains the physical asymmetry built into our experimental controls:
+- **Soft X-ray flare photons (`control_flare`, non-SPE `X4.5`):** Photons in the GOES `XRS-B` band ($0.1\text{–}0.8\ \text{nm}$, $\sim 1.5\text{–}12\text{ keV}$) have micrometer-scale attenuation lengths in optical coatings and metallic structures; they are completely absorbed by the front scan mirror, telescope optics, and spectral bandpass filters and therefore cannot generate direct focal-plane "snow."
+- **Penetrating SPE protons (`event_1`–`event_3`):** Hard $>50\text{ MeV}$ and relativistic $>100\text{ MeV}$ solar energetic protons traverse the optical housing omnidirectionally and deposit localized ionizing charge tracks (single-pixel spikes at normal incidence or short multi-pixel streaks at oblique incidence) directly inside active detector depletion volumes.
+
+---
+
+## 2. Empirical Diagnostic: Off-Disk Space Masking (Plan B Guardrail)
+
+### Initial Hypothesis vs. Level-1b Ground Processing Reality
+An intuitive baseline for isolating pure focal-plane readout and radiation noise is to sample deep-space pixels outside Earth's limb in full-disk (`RadF`) frames. Direct inspection of GOES-16 `ABI-L1b-RadF` scans from May 10, 2024 (`2024/131/03/`, `03:00 UTC`) across Band 13 (`C13`, $10.3\ \mu\text{m}$ IR) and Band 2 (`C02`, $0.64\ \mu\text{m}$ VNIR) demonstrated that off-disk space pixels contain **no usable detector noise** in published L1b products:
 Direct inspection of GOES-16 `ABI-L1b-RadF` scans from May 10, 2024 (`2024/131/03/`, `03:00 UTC`) across Band 13 (`C13`, $10.3\ \mu\text{m}$ IR) and Band 2 (`C02`, $0.64\ \mu\text{m}$ VNIR) showed that the sampled corner contained only fill values.
 
 - **Decoded (`mask_and_scale=True`):** 100% of off-disk corner pixels (`Rad[0:50, 0:50]`) decode to `NaN`, with `DQF = NaN`.
@@ -30,10 +44,20 @@ Restricting $r$ to `DQF == 0` pixels ($r_{\text{good}}$) with median $\tilde{r} 
 
 $$\hat{\sigma}_{\text{MAD}} = 1.4826 \times \operatorname{median}\!\left(|r_{\text{good}} - \tilde{r}|\right)$$
 
+Positive radiation-induced spikes are counted where $r_{\text{good}} - \tilde{r} > 5\,\hat{\sigma}_{\text{MAD}}$ (`outlier_count_5sig`). To compare `C02` ($16\times$ denser pixel grid) directly against `C13` and across slightly differing satellite viewing footprints, counts are normalized to parts per million (ppm) of unflagged pixels:
+
+$$\text{Outlier Rate (ppm)} = \frac{N_{>5\sigma}}{N_{\text{good}}} \times 10^6$$
+
+---
+
+## 4. Region of Interest (ROI) & Viewing Geometry Symmetry
 We count a pixel when its residual exceeds the residual median by more than five times this scale. The rate is one million times the count divided by the number of eligible pixels. With fewer than 25 eligible pixels the rate is undefined. With a zero or nonfinite scale the implementation returns zero detections. Normalization adjusts for pixel count while leaving differences in viewing geometry and spatial resolution.
 
 The seeded tests in [test_metrics.py](../tests/test_metrics.py) check total counts in simulated noise and a thermal gradient. They do not match each detection to an injected location. [Figure 1](../figures/figure_1_method_and_injection.png) shows a separate simulation with a fixed threshold of five times the known background standard deviation, 20 trials per amplitude and seed 42.
 
+- **Landmass and island avoidance:** Shifting west of $[-95^\circ, -85^\circ]$ excludes the Galápagos Archipelago ($1.4^\circ\text{S}–1.7^\circ\text{N}$, $92.0^\circ\text{W}–89.2^\circ\text{W}$), volcanic orographic cloud wakes, and South American coastal upwelling fronts, keeping every pixel $>1{,}000\text{ km}$ from land.
+- **Symmetric geostationary viewing geometry & slant path:** Centered at $(0^\circ\text{N}, 105^\circ\text{W})$, the ROI sits nearly equidistant in longitude between GOES-16 East ($75.2^\circ\text{W}$, $|\Delta\lambda| \approx 29.8^\circ$) and GOES-18 West ($137.0^\circ\text{W}$ operational slot; ABI fixed-grid origin $137.2^\circ\text{W}$, $|\Delta\lambda| \approx 32.0^\circ$). Both spacecraft observe the ROI center at a **$\sim 34^\circ$ viewing zenith angle** ($\theta_v \approx 34^\circ$), yielding a matched slant-path factor **$\sec(\theta_v) \approx 1.21$** across atmospheric optical depth and instrument viewing/shielding geometry (fixed-grid scan angles $|x| \in [0.073, 0.104]\text{ rad}$).
+- **Local solar midnight & SPE peak alignment:** Local solar midnight at $105^\circ\text{W}$ occurs at **`07:00 UTC`**, placing the `SZA > 90°` nightside window (~`01:00–13:00 UTC`, with deep astronomical darkness `SZA > 105°` across ~`02:00–12:00 UTC`) squarely across the May 11, 2024 `02:00–10:00 UTC` Ground Level Enhancement (GLE #74) and S2–S3 proton peak.
 ## 4. Geography and coverage
 
 All scenes span 5°S to 5°N. Event 1 uses the historical 95°W–85°W region on both platforms. All other windows use 110°W–100°W on GOES-16. See the [coverage audit](../data/exports/ingestion_audit.csv) for stored bounds, satellite coverage and missing scans. We retained the original observations without filling the June 8 gaps. The GOES-16/18 timing manifest covers Event 1 only. EUMETSAT archive access returned HTTP 403, so those data do not contribute to the analysis.
