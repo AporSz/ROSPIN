@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dr. Equator — Detecting Energetic-Proton "Snow" in Geostationary Weather Imagers</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f6f8fa;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #57606a;
+      --blue: #0072B2;
+      --vermilion: #D55E00;
+      --green: #009E73;
+      --purple: #CC79A7;
+      --orange: #E69F00;
+      --sky: #56B4E9;
+      --dark: #10141a;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", "DejaVu Sans", Arial, Helvetica, sans-serif;
+      background: #1b1f24;
+      color: var(--text);
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .deck {
+      position: relative;
+      width: min(96vw, 1280px);
+      aspect-ratio: 16 / 9;
+      background: var(--bg);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .slide {
+      display: none;
+      position: absolute;
+      inset: 0;
+      padding: 34px 48px 54px;
+      flex-direction: column;
+      background: var(--bg);
+    }
+
+    .slide.active { display: flex; }
+
+    .slide-header {
+      border-bottom: 2.5px solid var(--blue);
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+
+    .kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--blue);
+      margin-bottom: 4px;
+    }
+
+    h1, h2 {
+      font-weight: 700;
+      color: var(--dark);
+      line-height: 1.18;
+    }
+
+    h1 { font-size: 30px; }
+    h2 { font-size: 23px; }
+
+    .speaker-badge {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 12px;
+      white-space: nowrap;
+    }
+
+    .content {
+      flex: 1;
+      display: grid;
+      gap: 20px;
+      min-height: 0;
+      align-items: center;
+    }
+
+    .cols-2 { grid-template-columns: 1fr 1.15fr; }
+    .cols-2-eq { grid-template-columns: 1fr 1fr; }
+    .cols-2-wide-right { grid-template-columns: 0.85fr 1.35fr; }
+    .cols-3 { grid-template-columns: repeat(3, 1fr); align-items: stretch; }
+
+    ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 15.5px;
+      line-height: 1.45;
+    }
+
+    ul li {
+      position: relative;
+      padding-left: 18px;
+    }
+
+    ul li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 9px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--blue);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card h3 {
+      font-size: 15.5px;
+      color: var(--dark);
+      border-left: 4px solid var(--blue);
+      padding-left: 10px;
+    }
+
+    .card.accent-vermilion h3 { border-left-color: var(--vermilion); }
+    .card.accent-green h3 { border-left-color: var(--green); }
+    .card.accent-purple h3 { border-left-color: var(--purple); }
+    .card.accent-orange h3 { border-left-color: var(--orange); }
+
+    .card p, .card li { font-size: 14px; line-height: 1.45; color: var(--text); }
+
+    .callout {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 5px;
+      background: #eef6fb;
+      border-left: 4px solid var(--blue);
+      font-size: 13.5px;
+      line-height: 1.4;
+    }
+
+    .callout.warn {
+      background: #fff6ee;
+      border-left-color: var(--vermilion);
+    }
+
+    .fig-box {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      max-height: 100%;
+      overflow: hidden;
+    }
+
+    .fig-box img {
+      max-width: 100%;
+      max-height: 440px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .fig-caption {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 6px;
+      text-align: center;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th {
+      background: var(--surface);
+      font-weight: 700;
+      color: var(--dark);
+    }
+
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tag {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .tag-spe { background: #fce8dd; color: var(--vermilion); }
+    .tag-ctrl { background: #e6f4ef; color: var(--green); }
+    .tag-base { background: #e8f1f8; color: var(--blue); }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .flow-step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--blue);
+      border-radius: 6px;
+      padding: 12px;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .flow-step strong { display: block; margin-bottom: 4px; color: var(--dark); }
+
+    .slide-footer {
+      position: absolute;
+      left: 48px;
+      right: 48px;
+      bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--muted);
+      border-top: 1px solid #eaeef2;
+      padding-top: 8px;
+    }
+
+    .notes {
+      display: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(16, 20, 26, 0.94);
+      color: #f0f6fc;
+      padding: 14px 28px;
+      font-size: 13px;
+      line-height: 1.45;
+      z-index: 20;
+    }
+
+    body.show-notes .notes { display: block; }
+
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      color: #c9d1d9;
+      font-size: 13px;
+    }
+
+    .controls button {
+      background: #2d333b;
+      color: #f0f6fc;
+      border: 1px solid #444c56;
+      border-radius: 5px;
+      padding: 5px 12px;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+
+    .controls button:hover { background: #3b434d; }
+
+    @media print {
+      body { background: #fff; overflow: visible; height: auto; display: block; }
+      .controls, .notes { display: none !important; }
+      .deck { width: 100%; aspect-ratio: auto; box-shadow: none; border-radius: 0; overflow: visible; }
+      .slide {
+        display: flex !important;
+        position: relative;
+        width: 1280px;
+        height: 720px;
+        page-break-after: always;
+        break-after: page;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="deck" id="deck">
+
+    <!-- SLIDE 1 -->
+    <section class="slide active">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">ROSPIN · Project Dr. Equator · Demo Day Pitch</div>
+          <h1>Detecting Energetic-Proton "Snow" in GOES-16/18 ABI Level-1b Imagery</h1>
+        </div>
+        <span class="speaker-badge">Slide 1 · Lucian (1.5 min)</span>
+      </div>
+      <div class="content cols-2">
+        <div>
+          <ul>
+            <li><strong>The Question:</strong> When Solar Cycle 25 proton storms hit geostationary orbit (<em>L</em> ≈ 6.6), do penetrating particles leak unflagged single-pixel "snow" into calibrated GOES ABI Level-1b imagery?</li>
+            <li><strong>Team Dr. Equator:</strong> Lucian Popescu · Claudiu Grigore · Apor-Tamás Szakács</li>
+            <li><strong>Observing System:</strong> Symmetric dual-satellite GOES-16 (75.2°W) &amp; GOES-18 (137.0°W) ABI <code>L1b-RadF</code> paired with 1-min GOES <code>XRS</code> / <code>SGPS</code> archives across five 24-hour 2024 windows.</li>
+          </ul>
+          <div class="callout">
+            <strong>Visual Hook:</strong> Real nightside <code>C02</code> (0.64 µm, 0.5 km) equatorial Pacific scans let us isolate single-pixel &gt;5&sigma;<sub>MAD</sub> radiation hits directly against an ultra-clean quiet baseline.
+          </div>
+        </div>
+        <div class="fig-box">
+          <img src="../figures/figure_5_detector_snow_stamp.png" alt="Figure 5: Nightside C02 detector snow stamp" />
+          <div class="fig-caption">Figure 5 Preview — Quiet baseline vs. May 2024 SPE nightside C02 (0.5 km) detector snow stamp.</div>
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Lucian, 1.5 min):</strong> Open on the visual stamp: contrast the uniform quiet-night readout floor on top with bright single-pixel hits during the May 2024 SPE below. Frame our operational goal: testing whether ABI Level-1b Data Quality Flags catch all proton hits or leave unflagged snow in DQF=0 pixels.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>1 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 2 -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Operational Problem &amp; Shielding Physics</div>
+          <h2>Penetrating &gtrsim;30–50 MeV Protons—Not X-Ray Flares—Reach ABI Focal Planes</h2>
+        </div>
+        <span class="speaker-badge">Slide 2 · Lucian (1.5 min)</span>
+      </div>
+      <div class="content cols-2-eq">
+        <div class="card accent-vermilion">
+          <h3>Why Flare X-Rays Do Not Cause Focal-Plane Snow</h3>
+          <ul>
+            <li>Soft X-rays (<code>XRS-B</code>, 0.1–0.8 nm, 1.5–12 keV) arrive in ~8.3 min and ionize the sunlit ionosphere.</li>
+            <li>Attenuation length in metallic optics/filters is micrometers: front telescope mirrors and bandpass filters stop flare photons completely.</li>
+            <li><strong>Control Prediction:</strong> A strong non-SPE <code>X4.5</code> flare (<code>control_flare</code>) must yield <em>zero</em> excess nightside detector snow.</li>
+          </ul>
+        </div>
+        <div class="card accent-purple">
+          <h3>ABI Housing Stopping-Power Cutoff (~2–4 mm Al-eq)</h3>
+          <ul>
+            <li>ABI baffles and cryostat walls (~0.5–1.1 g cm<sup>&minus;2</sup>) block low-energy particles but transmit protons with kinetic energy <strong>&gtrsim;30–50 MeV</strong>.</li>
+            <li>Hard &gt;50 MeV and relativistic &gt;100 MeV SPE protons penetrate omnidirectionally into Si VNIR (<code>C02</code>) and cooled HgCdTe IR (<code>C13</code>) detectors.</li>
+            <li>Deposited ionization tracks create isolated bright pixels (normal incidence) or short multi-pixel streaks (oblique incidence).</li>
+          </ul>
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Lucian, 1.5 min):</strong> Highlight the physical guardrail: X-ray flare class measures photons, not particles. Only protons above ~30–50 MeV penetrate ~2–4 mm Al-equivalent ABI shielding—which is why our X4.5 non-SPE control flare cleanly falsifies photon artifacts.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>2 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 3 -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Open-Ocean Dark-Target Methodology</div>
+          <h2>Native-Grid DQF Partitioning, 3&times;3 MAD Spikes &amp; Streak Morphology</h2>
+        </div>
+        <span class="speaker-badge">Slide 3 · Claudiu (1.5 min)</span>
+      </div>
+      <div class="content" style="grid-template-rows: auto auto;">
+        <div class="flow">
+          <div class="flow-step">
+            <strong>1. Plan B Dark Target</strong>
+            NOAA masks off-disk space corners (<code>_FillValue=4095, DQF=-1</code>). We use open-ocean <code>C02</code> (0.5 km night) + <code>C13</code> (2 km 24 h) at native grids (16&times; density, no resampling).
+          </div>
+          <div class="flow-step" style="border-top-color: var(--green);">
+            <strong>2. DQF &amp; SZA Gating</strong>
+            Track operational <code>DQF 1–4</code> fractions separately; gate <code>C02</code> by ROI-center <code>SZA &gt; 90°</code>; fill non-<code>DQF=0</code> pixels with scene median before filtering.
+          </div>
+          <div class="flow-step" style="border-top-color: var(--vermilion);">
+            <strong>3. 3&times;3 Local-Median Residual</strong>
+            Compute <em>r</em> = <em>R</em> &minus; Median<sub>3&times;3</sub>(<em>R</em>), robust scale &sigma;<sub>MAD</sub> = 1.4826 &middot; MAD(<em>r</em>), and flag positive hits &gt; 5&sigma;<sub>MAD</sub> as <code>outlier_rate_ppm</code>.
+          </div>
+          <div class="flow-step" style="border-top-color: var(--purple);">
+            <strong>4. Streak Morphology</strong>
+            Connected-component labeling separates <code>single_pixel_count</code> (normal hits) from <code>multi_pixel_streak_count</code> (oblique proton tracks vs. extended cloud edges).
+          </div>
+        </div>
+        <div class="callout">
+          <strong>Why Native Resolution Is Non-Negotiable:</strong> Averaging 0.5 km <code>C02</code> to the 2.0 km <code>C13</code> grid blurs 4&times;4 = 16 pixels together, cutting single-pixel proton spike SNR by 16&times; below our 5&sigma;<sub>MAD</sub> threshold.
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Claudiu, 1.5 min):</strong> Walk left-to-right through the 4-stage pipeline. Emphasize that DQF!=0 pixels are audited first and median-filled so corrupted rows never bleed into the 3x3 filter, while SZA>90° prevents daytime glint or cloud edges from entering C02 nightside statistics.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>3 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 4 -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Multi-Event Dataset &amp; Trigger C Dual-Satellite Architecture</div>
+          <h2>Five Solar Cycle 25 Windows &amp; Symmetric GOES-16/18 Pacific Geometry</h2>
+        </div>
+        <span class="speaker-badge">Slide 4 · Apor (1.5 min)</span>
+      </div>
+      <div class="content cols-2-wide-right">
+        <div>
+          <div class="card">
+            <h3>Symmetric Viewing Geometry</h3>
+            <ul>
+              <li><strong>ROI:</strong> <code>[-5°, 5°] &times; [-110°, -100°]</code> (&gt;1,000 km west of Galápagos; zero island edges).</li>
+              <li><strong>GOES-16 (75.2°W) &amp; GOES-18 (137.0°W):</strong> ~30° longitudinal offset &rarr; matched <strong>&theta;<sub>v</sub> ≈ 34°</strong> viewing zenith and <strong>sec(&theta;<sub>v</sub>) ≈ 1.21</strong> slant path.</li>
+              <li><strong>Local Midnight:</strong> <code>07:00 UTC</code> centers nightside <code>C02</code> over storm maxima.</li>
+            </ul>
+          </div>
+          <div class="callout warn">
+            <strong>Trigger C Pivot:</strong> EUMETSAT <code>HRSEVIRI</code> returned HTTP 403 (license); pivoting to anonymous S3 <code>noaa-goes16</code> + <code>noaa-goes18</code> delivers matched 1.5 s dual-satellite pairs.
+          </div>
+        </div>
+        <div>
+          <table>
+            <thead>
+              <tr>
+                <th>Window</th>
+                <th>Role</th>
+                <th>Flare (XRS-B)</th>
+                <th class="num">&gt;10 MeV (pfu)</th>
+                <th class="num">&gt;100 MeV (pfu)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>event_1</code></td>
+                <td><span class="tag tag-spe">SPE #1 · GLE #74</span></td>
+                <td>X5.8 (May 11)</td>
+                <td class="num">324.0</td>
+                <td class="num"><strong>6.65</strong></td>
+              </tr>
+              <tr>
+                <td><code>event_2</code></td>
+                <td><span class="tag tag-spe">SPE #2 Window</span></td>
+                <td>X8.7 / Oct SPE*</td>
+                <td class="num">101.2</td>
+                <td class="num">0.38</td>
+              </tr>
+              <tr>
+                <td><code>event_3</code></td>
+                <td><span class="tag tag-spe">SPE #3 · Jun Peak</span></td>
+                <td>M9.8 (Jun 08)</td>
+                <td class="num"><strong>942.4</strong></td>
+                <td class="num"><strong>13.85</strong></td>
+              </tr>
+              <tr>
+                <td><code>control_flare</code></td>
+                <td><span class="tag tag-ctrl">Non-SPE Control</span></td>
+                <td><strong>X4.5</strong> (May 06)</td>
+                <td class="num">0.78</td>
+                <td class="num">0.35</td>
+              </tr>
+              <tr>
+                <td><code>baseline</code></td>
+                <td><span class="tag tag-base">Quiet Baseline</span></td>
+                <td>Quiet / M1.9</td>
+                <td class="num">0.89</td>
+                <td class="num">0.36</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="fig-caption" style="text-align:left; margin-top:8px;">*Table lists current tracked `paper_draft.md` GOES-16 L2 reconstructed SGPS maxima; refresh automatically upon final 5-event G16+G18 batch rerun.</div>
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Apor, 1.5 min):</strong> Explain how our Trigger C pivot from HTTP-403-restricted EUMETSAT HRSEVIRI to dual GOES-16/GOES-18 at [-110°, -100°] actually strengthened the experiment: symmetric ~34° viewing zenith angles and sec(theta_v) ≈ 1.21 slant path across all five 24-hour windows.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>4 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 5 -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Detector Verification</div>
+          <h2>Synthetic Injection Confirms &ge;96% Single-Pixel Spike Recovery</h2>
+        </div>
+        <span class="speaker-badge">Slide 5 · Claudiu (1.5 min)</span>
+      </div>
+      <div class="content" style="grid-template-rows: 1fr auto;">
+        <div class="fig-box">
+          <img src="../figures/figure_1_method_and_injection.png" alt="Figure 1: Method and synthetic injection recovery" />
+          <div class="fig-caption">Figure 1 — Study ROI, synthetic +8&sigma; single-pixel injection, and standardized threshold recovery behavior.</div>
+        </div>
+        <div class="callout">
+          <strong>Unit Benchmark (<code>tests/test_metrics.py</code>):</strong> Clean 40,000-px dark <code>C02</code> baseline yields &le;3 false positives; isolated +8&sigma; hits recover &ge;48/50 (96%) in <code>C02</code> and &ge;9/10 (90%) on thermal-gradient <code>C13</code> with zero bleed from masked <code>DQF != 0</code> defects.
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Claudiu, 1.5 min):</strong> Show that before touching real storm frames, we proved the 3x3 MAD detector recovers >=96% of isolated +8 sigma hits with near-zero false positives and zero bleed from corrupted DQF rows.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>5 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 6 -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Storm Time-Series &amp; Visual Evidence</div>
+          <h2>May 2024 SPE: Nightside C02 Snow Stamp Paired with SWPC Proton Flux</h2>
+        </div>
+        <span class="speaker-badge">Slide 6 · Lucian (2.0 min)</span>
+      </div>
+      <div class="content cols-2-eq">
+        <div class="fig-box">
+          <img src="../figures/figure_2_event1_timeseries.png" alt="Figure 2: Event 1 multi-panel time series" />
+          <div class="fig-caption">Figure 2 — GOES-16 XRS-B, reconstructed SGPS protons (&gt;10/&gt;50/&gt;100 MeV), and Event 1 ABI outlier rates.</div>
+        </div>
+        <div class="fig-box">
+          <img src="../figures/figure_5_detector_snow_stamp.png" alt="Figure 5: Detector snow visual stamp" />
+          <div class="fig-caption">Figure 5 — Real nightside C02 full ROI + 100&times;100 px zoom comparing quiet baseline vs. May 11 GLE #74 storm.</div>
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Lucian, 2.0 min):</strong> Connect the macro time series (left) directly to pixel-level reality (right). Point out the exact UTC timestamp, deep-night SZA (>150°), outlier_rate_ppm, and concurrent >10/>50/>100 MeV proton flux annotated on the stamp.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>6 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 7 -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Multi-Window Statistical Comparison</div>
+          <h2>Storms vs. Non-SPE X4.5 Control &amp; Quiet Baseline (Block-Bootstrap 95% CIs)</h2>
+        </div>
+        <span class="speaker-badge">Slide 7 · Claudiu (2.0 min)</span>
+      </div>
+      <div class="content cols-2-wide-right">
+        <div>
+          <ul>
+            <li><strong>Autocorrelation-safe intervals:</strong> 500 circular moving-block bootstrap resamples (block size = 6 scans = 60 min) preserve cloud and proton-ramp serial correlation.</li>
+            <li><strong>Band contrast:</strong> Nightside <code>C02</code> dark targets achieve orders-of-magnitude lower baseline outlier rates than 24-hour thermal <code>C13</code> scenes.</li>
+            <li><strong>Conservative reading:</strong> Group-mean 95% CIs remain wide and overlapping in preliminary v1 <code>C13</code> exports, motivating full symmetric G16+G18 <code>C02</code> nightside analysis.</li>
+          </ul>
+        </div>
+        <div class="fig-box">
+          <img src="../figures/figure_3_event_comparison.png" alt="Figure 3: Multi-window comparison with block-bootstrap CIs" />
+          <div class="fig-caption">Figure 3 — Five-window mean outlier rates with 95% moving-block bootstrap intervals (<code>stats_summary.csv</code>).</div>
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Claudiu, 2.0 min):</strong> Explain why moving-block bootstrap intervals are wider—and far more honest—than naive i.i.d. error bars. Emphasize the contrast between the low dark-target floor in nightside C02 versus cloud-top texture variance in 24-hour C13.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>7 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 8 -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Dual-Satellite Cross-Validation &amp; Lag Inference</div>
+          <h2>GOES-16 vs. GOES-18 Pairing &amp; Circular-Shift / FDR Lag Significance</h2>
+        </div>
+        <span class="speaker-badge">Slide 8 · Apor (2.5 min)</span>
+      </div>
+      <div class="content cols-2-wide-right">
+        <div>
+          <ul>
+            <li><strong>Temporal coincidence vs. spatial independence:</strong> 144 paired G16/G18 frames (&Delta;<em>t</em> &le; 1.7 s) test whether spike <em>rates</em> rise together while reprojected <code>(lat, lon)</code> spike positions stay spatially disjoint—ruling out real Earth clouds or lightning.</li>
+            <li><strong>Lag cross-correlation (&plusmn;180 min):</strong> Evaluates predictor-leading lags across <code>xrsb_flux</code> and <code>proton_gt10/50/100</code>.</li>
+            <li><strong>Multiple-testing rigor:</strong> Circular-shift permutation nulls (500 shifts) + Benjamini–Hochberg FDR (<code>fdr_q_value</code>) control false discoveries across all event–band–predictor tests.</li>
+          </ul>
+          <div class="callout">
+            Preliminary 48-test run: smallest nominal <em>p</em> = 0.0419 (<code>event_1</code> G18 <code>C02</code> vs. <code>proton_gt10</code>, +110 min, <em>r</em> = 0.793) — exploratory pending full symmetric 5-event G16+G18 FDR summary.
+          </div>
+        </div>
+        <div class="fig-box">
+          <img src="../figures/figure_4_cross_validation_and_lags.png" alt="Figure 4: Cross-validation scatter and lag correlations" />
+          <div class="fig-caption">Figure 4 — Co-temporal GOES-16 vs. GOES-18 scatter and signed peak-lag cross-correlations.</div>
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Apor, 2.5 min):</strong> Highlight the power of dual-satellite cross-validation: real terrestrial clouds overlap in reprojected (lat, lon) across G16 and G18, whereas penetrating protons hit random pixels independently on each detector while scaling together in time. Explain circular-shift nulls and FDR q-values.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>8 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 9 -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Limitations &amp; Scientific Controls</div>
+          <h2>Explicit Guardrails Bound Clouds, Geometry, Multiplicity &amp; Archive Gaps</h2>
+        </div>
+        <span class="speaker-badge">Slide 9 · Lucian (1.0 min)</span>
+      </div>
+      <div class="content cols-2-eq">
+        <div class="card accent-green">
+          <h3>Active Observational Controls</h3>
+          <ul>
+            <li><strong>Cloud &amp; glint suppression:</strong> Island-free Pacific ROI (&gt;1,000 km from land), strict <code>SZA &gt; 90°</code> (<code>&gt;105°</code> deep night) gate, and 3&times;3 high-pass filtering.</li>
+            <li><strong>Slant-path symmetry:</strong> Matched &theta;<sub>v</sub> ≈ 34° (sec &theta;<sub>v</sub> ≈ 1.21) equalizes optical &amp; shielding path length across G16 and G18.</li>
+            <li><strong>Statistical controls:</strong> Moving-block bootstrap, circular-shift nulls, and Benjamini–Hochberg FDR q-values prevent autocorrelation inflation.</li>
+          </ul>
+        </div>
+        <div class="card accent-orange">
+          <h3>Transparent Scope &amp; Caveats</h3>
+          <ul>
+            <li><strong>Off-disk L1b masking:</strong> NOAA masks space corners before release, restricting monitoring to on-disk dark targets (~10–12 h/day for <code>C02</code>).</li>
+            <li><strong>Archive gaps:</strong> Two NOAA-unavailable <code>event_3</code> <code>C13</code> cadences (<code>05:10Z</code>, <code>09:10Z</code>) and EUMETSAT HTTP 403 restriction are explicitly audited.</li>
+            <li><strong>Proton flux provenance:</strong> Reconstructed SGPS differential integrals validated against official SWPC integral records.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Lucian, 1.0 min):</strong> State limitations clearly and concisely to preempt tough questions: we explicitly control for clouds, twilight, slant path, autocorrelation, and multiple testing, and we audit every upstream NOAA/EUMETSAT archive caveat.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>9 / 10</span></div>
+    </section>
+
+    <!-- SLIDE 10 -->
+    <section class="slide">
+      <div class="slide-header">
+        <div>
+          <div class="kicker">Operational Impact &amp; Next Steps</div>
+          <h2>Zero-Hardware "Secondary Dosimeter" &amp; Automated L1b Quality Pre-Filter</h2>
+        </div>
+        <span class="speaker-badge">Slide 10 · Lucian (1.0 min)</span>
+      </div>
+      <div class="content cols-3">
+        <div class="card accent-blue">
+          <h3>1. Focal-Plane "Secondary Dosimeter"</h3>
+          <p>Running the millisecond-latency 3&times;3 MAD + streak filter on live nightside <code>C02</code> streams turns NOAA/NESDIS and EUMETSAT imagers into distributed, real-time focal-plane radiation hit monitors at <em>L</em> ≈ 6.6 with <strong>zero added hardware, mass, or bandwidth</strong>.</p>
+        </div>
+        <div class="card accent-green">
+          <h3>2. Automated L1b/L2 Pre-Filter</h3>
+          <p>Flags transient &gt;5&sigma;<sub>MAD</sub> spikes and oblique proton streaks upstream of operational <strong>Level-2 cloud masks</strong>, nighttime sea-surface temperature retrievals, and NWP radiance assimilation during severe S2–S4 radiation storms.</p>
+        </div>
+        <div class="card accent-purple">
+          <h3>3. Reproducible Open Pipeline</h3>
+          <p>Deterministic end-to-end codebase (<code>goes_downloader</code> &rarr; <code>fetch_swpc_flux</code> &rarr; <code>metrics</code> &rarr; <code>stats</code> &rarr; <code>make_figures</code> + <code>make_snow_stamp</code>) backed by automated unit tests and ready for MTG-FCI expansion.</p>
+        </div>
+      </div>
+      <div class="notes">
+        <strong>Speaker Notes (Lucian, 1.0 min):</strong> Leave the judges with the two-part operational value proposition: real-time focal-plane radiation telemetry without new hardware, plus a lightweight pre-filter safeguarding weather forecasting products during solar radiation storms. Open the floor for Q&A.
+      </div>
+      <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026 · Thank you!</span><span>10 / 10</span></div>
+    </section>
+
+  </main>
+
+  <div class="controls">
+    <button id="prevBtn" type="button">&larr; Prev</button>
+    <span id="counter">Slide 1 / 10</span>
+    <button id="nextBtn" type="button">Next &rarr;</button>
+    <button id="notesBtn" type="button">Toggle Notes (N)</button>
+    <button id="printBtn" type="button">Print / Save PDF</button>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const counter = document.getElementById("counter");
+    let current = 0;
+
+    function show(index) {
+      current = Math.max(0, Math.min(slides.length - 1, index));
+      slides.forEach((el, i) => el.classList.toggle("active", i === current));
+      counter.textContent = `Slide ${current + 1} / ${slides.length}`;
+    }
+
+    document.getElementById("prevBtn").addEventListener("click", () => show(current - 1));
+    document.getElementById("nextBtn").addEventListener("click", () => show(current + 1));
+    document.getElementById("notesBtn").addEventListener("click", () => document.body.classList.toggle("show-notes"));
+    document.getElementById("printBtn").addEventListener("click", () => window.print());
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); show(current + 1); }
+      else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); show(current - 1); }
+      else if (e.key.toLowerCase() === "n") { document.body.classList.toggle("show-notes"); }
+      else if (e.key === "Home") { show(0); }
+      else if (e.key === "End") { show(slides.length - 1); }
+    });
+  </script>
+</body>
+</html>
