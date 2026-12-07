@@ -1,10 +1,9 @@
 # Dr. Equator
 
-Dr. Equator is a research pipeline for studying satellite detector
-“snow” anomalies using GOES-16/18 ABI L1b scans, SWPC space-weather archives,
-and EUMETSAT MSG/SEVIRI data. The analysis is intended to quantify data-quality
-flags, local outliers, and dark-target noise, then produce figures for papers
-and presentations.
+Dr. Equator measures bright-pixel outliers in GOES-16/18 ABI imagery and
+compares them with GOES-16 X-ray and proton records. EUMETSAT access was
+limited to a diagnostic. The [paper](docs/paper_draft.md) and
+[speaker guide](docs/deck_storyboard.md) explain the results and limitations.
 
 ## Repository layout
 
@@ -25,6 +24,10 @@ source .venv/bin/activate  # Windows: .venv\Scripts\activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
+
+For the direct package versions used in the Windows review with CPython
+3.14.5, add `-c constraints-review.txt` to the last command. These constraints
+leave transitive dependencies to pip.
 
 The GOES/SWPC pipeline uses public NOAA archives and requires no credentials.
 Only the optional EUMETSAT diagnostic needs credentials: copy `.env.example`
@@ -80,13 +83,30 @@ Event names are loaded from `config/config.yaml`. The audit records configured
 and stored ROI bounds so historical scans cropped to an earlier ROI are visible
 rather than silently treated as matching the current configuration.
 
-## Analysis, freeze outputs, and clean-run sequence
+## Verify the December 6 paper from a clean checkout
 
-The generated freeze snapshot (2026-12-06) contains 1,726 per-scan metric rows,
-48 statistics rows, and four PNG figures. Processed NetCDF and Parquet files
-are ignored by Git; generated CSVs and figures are untracked until staged. A clean clone therefore
-does not contain this data snapshot. Obtain the exact processed snapshot to
-reproduce the numbers below. Re-downloading event_1 with the current config
+Git includes 1,726 scan metrics, 48 statistics rows and four PNG figures.
+The first command checks the published means, intervals and lag table offline.
+The remaining commands retrieve the ten NOAA archive days, check the peaks
+and recompute the statistics in a temporary directory. The final command
+writes a separate set of plots without changing the published figures.
+
+```bash
+python -m scripts.verify_publication
+python -m src.ingestion.fetch_swpc_flux --out-dir data/swpc/paper-check
+python -m scripts.verify_publication --flux data/swpc/paper-check/goes16_swpc_flux.parquet
+python -m src.visualization.make_figures --flux data/swpc/paper-check/goes16_swpc_flux.parquet --output-dir data/paper-check/figures
+```
+
+Use a clean checkout for the plot command. The figure generator prefers
+a local metrics Parquet file when one exists. The verifier always reads the
+tracked CSV. Reproducing the published numbers checks consistency with this
+pipeline. It cannot validate the physical interpretation of a proton estimate.
+
+## Fresh acquisition and analysis
+
+Git excludes processed NetCDF and Parquet files. To reproduce the original
+image processing exactly, obtain the historical crops. Re-downloading event_1 with the current config
 will crop it to `[-5, 5] × [-110, -100]`, whereas the snapshot's event_1
 G16/G18 scans were historically cropped to `[-5, 5] × [-95, -85]`.
 The generated metrics and ingestion audit preserve and flag that provenance
@@ -144,10 +164,10 @@ The event_3 C13 scans at `2024-06-08T05:10Z` and `09:10Z` were absent from the
 NOAA archive on retry. GOES-18 was ingested only for event_1. The 48-row stats
 export searches -180 to +180 minutes, uses 500 block-bootstrap resamples
 (block size 6) and 500 circular shifts (seed 42), and reports group-mean
-outlier-rate intervals rather than event-minus-control intervals. Its smallest
-nominal p-value is 0.041916 (event_1 G18 C02 / reconstructed `proton_gt10`,
-+110 min, `r=0.792646`, n=72); it is one of 48 unadjusted tests and is
-confounded by event_1's historical ROI. Do not treat it as confirmatory.
+outlier-rate intervals rather than event-minus-control intervals. The circular-shift p-values and pair counts refer to zero lag. The smallest
+p-value (0.041916) does not pass a 48-test Bonferroni correction. The lag
+search is descriptive. Row offsets cross gaps in Event 2 C02 and Event 3 C13.
+See the [methods](docs/methods.md) and [speaker guide](docs/deck_storyboard.md).
 
 The proton thresholds are reconstructed estimates from SGPS differential
 channels using sensor-specific energy bounds and the measured `>500 MeV`
