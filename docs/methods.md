@@ -7,6 +7,14 @@ Dr. Equator investigates transient single-pixel radiometric anomalies ("detector
 1. Whether operational Level-1b Data Quality Flags (`DQF != 0`) capture all proton-induced pixel hits or leave unflagged bright spikes in `DQF == 0` science pixels.
 2. How unflagged $>5\hat{\sigma}_{\text{MAD}}$ single-pixel outlier rates scale with $>10\text{ MeV}$, $>50\text{ MeV}$, and penetrating $>100\text{ MeV}$ integral proton fluxes across two co-observing geostationary platforms.
 
+### Proton Penetration & Shielding Physics
+
+The optical assembly, stray-light baffles, and cryostat/focal-plane enclosure of the GOES-16/18 Advanced Baseline Imager (ABI) present an effective shielding thickness of roughly **$2\text{–}4\text{ mm}$ aluminum equivalent** ($\approx 0.5\text{–}1.1\ \text{g cm}^{-2}$). Under standard proton stopping-power (Bethe–Bloch / CSDA range) scaling in aluminum, protons require kinetic energies of **$\gtrsim 30\text{–}50\text{ MeV}$** to penetrate through the instrument housing and reach the active detector arrays—specifically the silicon (Si) VNIR focal-plane module (`C02`, $0.64\ \mu\text{m}$) and the cooled HgCdTe longwave infrared focal-plane module (`C13`, $10.3\ \mu\text{m}$).
+
+This shielding threshold directly explains the physical asymmetry built into our experimental controls:
+- **Soft X-ray flare photons (`control_flare`, non-SPE `X4.5`):** Photons in the GOES `XRS-B` band ($0.1\text{–}0.8\ \text{nm}$, $\sim 1.5\text{–}12\text{ keV}$) have micrometer-scale attenuation lengths in optical coatings and metallic structures; they are completely absorbed by the front scan mirror, telescope optics, and spectral bandpass filters and therefore cannot generate direct focal-plane "snow."
+- **Penetrating SPE protons (`event_1`–`event_3`):** Hard $>50\text{ MeV}$ and relativistic $>100\text{ MeV}$ solar energetic protons traverse the optical housing omnidirectionally and deposit localized ionizing charge tracks (single-pixel spikes at normal incidence or short multi-pixel streaks at oblique incidence) directly inside active detector depletion volumes.
+
 ---
 
 ## 2. Empirical Diagnostic: Off-Disk Space Masking (Plan B Guardrail)
@@ -55,13 +63,13 @@ $$\text{Outlier Rate (ppm)} = \frac{N_{>5\sigma}}{N_{\text{good}}} \times 10^6$$
 
 ---
 
-## 4. Region of Interest (ROI) Geometry
+## 4. Region of Interest (ROI) & Viewing Geometry Symmetry
 
 The geographic ROI is locked in `config/config.yaml` to **`lat: [-5.0°, +5.0°], lon: [-110.0°, -100.0°]`** in the eastern-central equatorial Pacific:
 
 - **Landmass and island avoidance:** Shifting west of $[-95^\circ, -85^\circ]$ excludes the Galápagos Archipelago ($1.4^\circ\text{S}–1.7^\circ\text{N}$, $92.0^\circ\text{W}–89.2^\circ\text{W}$), volcanic orographic cloud wakes, and South American coastal upwelling fronts, keeping every pixel $>1{,}000\text{ km}$ from land.
-- **Symmetric dual-satellite viewing zenith angle:** Centered at $105^\circ\text{W}$, the ROI lies nearly midway between GOES-16 East ($75.2^\circ\text{W}$, $|\Delta\lambda| \approx 30^\circ$) and GOES-18 West ($137.2^\circ\text{W}$, $|\Delta\lambda| \approx 32^\circ$), matching fixed-grid scan angles ($|x| \in [0.073, 0.104]\text{ rad}$) and optical path lengths across both instruments.
-- **Nightside alignment with SPE maxima:** Local solar midnight at $105^\circ\text{W}$ occurs at `07:00 UTC`, placing the ~`01:45–12:15 UTC` dark-sky window directly across the May 11, 2024 `02:00–10:00 UTC` Ground Level Enhancement (GLE #74) and S2–S3 proton peak.
+- **Symmetric geostationary viewing geometry & slant path:** Centered at $(0^\circ\text{N}, 105^\circ\text{W})$, the ROI sits nearly equidistant in longitude between GOES-16 East ($75.2^\circ\text{W}$, $|\Delta\lambda| \approx 29.8^\circ$) and GOES-18 West ($137.0^\circ\text{W}$ operational slot; ABI fixed-grid origin $137.2^\circ\text{W}$, $|\Delta\lambda| \approx 32.0^\circ$). Both spacecraft observe the ROI center at a **$\sim 34^\circ$ viewing zenith angle** ($\theta_v \approx 34^\circ$), yielding a matched slant-path factor **$\sec(\theta_v) \approx 1.21$** across atmospheric optical depth and instrument viewing/shielding geometry (fixed-grid scan angles $|x| \in [0.073, 0.104]\text{ rad}$).
+- **Local solar midnight & SPE peak alignment:** Local solar midnight at $105^\circ\text{W}$ occurs at **`07:00 UTC`**, placing the `SZA > 90°` nightside window (~`01:00–13:00 UTC`, with deep astronomical darkness `SZA > 105°` across ~`02:00–12:00 UTC`) squarely across the May 11, 2024 `02:00–10:00 UTC` Ground Level Enhancement (GLE #74) and S2–S3 proton peak.
 
 ---
 

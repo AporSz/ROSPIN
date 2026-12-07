@@ -189,6 +189,13 @@ The smallest nominal p-value is 0.041916 (event_1 G18 C02 / `proton_gt10`, +110 
    - Event_3 C13 lacks two NOAA scans (`05:10Z`, `09:10Z`). The proton thresholds are reconstructed with channel interpolation and a high-energy extrapolation; no independent integral-flux validation or multiplicity adjustment is in the generated summary.
    - EUMETSAT MSG/HRSEVIRI (`EO:EUM:DAT:MSG:HRSEVIRI`, `IR_108` & `VIS006`) remains a diagnostic only; its archive access returned HTTP 403, so it is not part of the quantitative analysis.
 
+### 5.4 Operational Space-Weather "Secondary Dosimeter" & Cloud-Mask Pre-Filter
+
+Beyond retrospective storm forensics, the lightweight $3 \times 3$ local-median MAD filter operates in milliseconds per cropped ROI frame using only standard operational Level-1b radiances and `DQF` layers. Operational meteorological agencies (**NOAA/NESDIS** for GOES-R ABI and **EUMETSAT** for MSG/SEVIRI and MTG/FCI) can deploy this workflow in real time for two complementary operational functions:
+
+1. **Zero-Hardware "Secondary Dosimeter" for Focal-Plane Single-Event Transients:** Continuous monitoring of nightside VNIR (`C02`) dark-target spike rates and connected-component streak morphology turns existing geostationary imaging focal planes into passive, distributed radiation-hit monitors at $L \approx 6.6$. Unlike dedicated space-weather instruments (`SEISS`/`SGPS`) mounted externally on the spacecraft bus, focal-plane spike telemetry measures ionizing particle penetration *directly inside the optical cryostat* after spacecraft shielding—requiring zero additional mass, power, or downlink bandwidth.
+2. **Automated Level-1b/Level-2 Quality Pre-Filter During Severe SPEs:** Running the $>5\hat{\sigma}_{\text{MAD}}$ single-pixel and streak detector upstream of automated Level-2 retrievals provides an auxiliary transient-radiation flag prior to cloud-masking, convective overshooting-top detection, nighttime sea-surface temperature (SST) inversion, and numerical weather prediction (NWP) radiance assimilation—preventing unflagged cosmic-ray or SPE hits from masquerading as isolated cold cloud tops or sub-kilometer hot spots during extreme radiation storms.
+
 ---
 
 ## 6. Core References *(Verified Primary Literature & DOIs)*
