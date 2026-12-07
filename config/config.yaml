@@ -14,19 +14,19 @@ goes:
 
 events:
   event_1:
-    start: "2024-05-10T18:00:00Z"   # AR3664 GLE #74 & May 11 S2-S3 SPE peak (±12h around 2024-05-11T06:00Z)
+    start: "2024-05-10T18:00:00Z"   # May storm. Historical scans cover 95°W to 85°W.
     end: "2024-05-11T18:00:00Z"
   event_2:
     start: "2024-05-14T12:00:00Z"   # AR3664 X8.7 flare & secondary SEP surge (May 14-15, 2024)
     end: "2024-05-15T12:00:00Z"
   event_3:
-    start: "2024-06-08T00:00:00Z"   # AR3697 M9.7 flare & high-fluence S2-S3 SPE peak (June 8, 2024)
+    start: "2024-06-08T00:00:00Z"   # June storm. Table 1 rounds the one-minute XRS-B peak to M9.8.
     end: "2024-06-09T00:00:00Z"
   control_flare:
     start: "2024-05-05T18:00:00Z"   # AR3663 X4.5 flare at 2024-05-06T06:35Z without SPE (<0.8 pfu >10 MeV negative control)
     end: "2024-05-06T18:00:00Z"
   baseline:
-    start: "2024-05-01T18:00:00Z"   # Pre-storm solar-quiet control window (matched geometry & season)
+    start: "2024-05-01T18:00:00Z"   # Quiet reference at the configured longitude.
     end: "2024-05-02T18:00:00Z"
 
 paths:
