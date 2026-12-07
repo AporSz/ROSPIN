@@ -1,9 +1,34 @@
-# Dr. Equator Pre-Code-Freeze Audit
+# Dr. Equator publication review
+
+## Current status on 6 December 2026
+
+The [paper](docs/paper_draft.md), [methods](docs/methods.md), four figures
+and [speaker guide](docs/deck_storyboard.md) now describe the same analysis.
+The [README](README.md#verify-the-december-6-paper-from-a-clean-checkout)
+includes offline and NOAA-backed checks. The historical checklist below
+records the original review and includes items that have since been completed.
+
+The publication review used the existing Windows Python 3.14.5 environment
+with a clean source copy. All 30 tests passed. The four plots regenerated
+from tracked CSVs and the May 10–11 flux records matched the published PNGs
+byte for byte. A separate ten-day NOAA download reproduced all 20 peak values
+and timestamps and all 48 summary rows from the 1,726 saved scan metrics.
+This check did not repeat full-disk image ingestion or detector calibration.
+
+| Remaining decision or action | Why it matters |
+|---|---|
+| Rehearse the handoffs with all three presenters. | The guide allocates 20 minutes and includes questions for practice. |
+| Decide whether to reprocess Event 1 at 105°W. | The current comparison uses a different region on May 10–11. |
+| Preserve time gaps and repeat the lag search inside each permutation before interpreting a peak. | The exported p-values test zero lag. Row offsets cross gaps in Event 2 C02 and Event 3 C13. |
+| Independently validate proton reconstruction and match synthetic detections to injection locations. | Reproducing the analysis cannot establish physical flux accuracy or detection recall. |
+| Review any new analysis with the team before tagging a release. | A revised crop or inference method changes the results cited in the paper and slides. |
+
+## Historical pre-freeze audit
 
 Initial audit date: 2026-12-05  
 Remediation verification: 2026-12-06  
 Initial test result: **22 passed in 3.64s**  
-Final test result: **28 passed** (`.venv/bin/python -m pytest -q`)
+Test result at PR #14: **28 passed** (`.venv/bin/python -m pytest -q`)
 
 ## 1. Executive Readiness Verdict
 
