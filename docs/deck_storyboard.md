@@ -1,6 +1,7 @@
 ﻿# Dr. Equator — Presentation Storyboard & Speaker Guide (10 Slides)
 
-> **Deliverable Deck File:** [`docs/slides_v1.html`](slides_v1.html) *(16:9 interactive deck — keyboard arrows, `N` for speaker notes, print-to-PDF ready)*
+> **Deliverable Deck File:** [`docs/slides_v1.html`](slides_v1.html) *(16:9 interactive deck — keyboard arrows, `N` for speaker notes, print-to-PDF ready, live **Interactive Explorer ↗** button)*
+> **Interactive Q&A Dashboard:** [`docs/dosimeter_explorer.html`](dosimeter_explorer.html) *(offline-ready zero-CDN explorer with Figures 1–7, spacecraft-matched GOES-16/18 SGPS fluxes, deep-night `SZA ≥ 105°` contrasts & gap-aware UTC lag curves)*
 > **Target Pitch Duration:** 14–15 minutes (3 speakers) + judge Q&A ([`docs/qa_prep.md`](qa_prep.md))
 > **Primary References:** [Manuscript & Tables](paper_draft.md) · [Methods](methods.md) · [Statistical Export](../data/exports/stats_summary.csv)
 > **Visual Standard:** Assertion–Evidence slide layout synced to [`src/visualization/plot_style.mplstyle`](../src/visualization/plot_style.mplstyle) (Okabe–Ito colorblind-safe palette).
@@ -136,7 +137,7 @@
 - **On-Slide Points:**
   - **Proposed operational concept 1 — "Secondary Dosimeter":** Once calibrated with labeled particle hits, fast deep-night `C02` (`SZA ≥ 105°`) spike + streak telemetry could monitor focal-plane transients inside the ABI/MTG-FCI cryostat with zero added spacecraft mass, power, or downlink cost.
   - **Proposed operational concept 2 — L1b/L2 Quality Pre-Filter:** Flagging transient outliers upstream of cloud masks, nighttime SST inversions, and NWP radiance assimilation during severe radiation storms.
-  - **Immediate scientific next steps & reproducibility:** Regular UTC time grid with masked gaps, lag search repeated inside every circular-shift permutation, formal event-minus-control intervals, and independent strike-label validation—built on our deterministic CLI verified by **43+ automated tests** and `scripts/verify_publication.py`.
+  - **Immediate scientific next steps & reproducibility:** Independent strike-label validation and applying opt-in `C02` de-striping (`--destripe-c02`, [`figure_6_destripe_diagnostic.png`](../figures/figure_6_destripe_diagnostic.png)) across the full 2,878-scan archive—building on our gap-aware deep-night contrast suite ([`figure_7_deep_night_and_contrasts.png`](../figures/figure_7_deep_night_and_contrasts.png)), interactive explorer ([`docs/dosimeter_explorer.html`](dosimeter_explorer.html)), GitHub Actions CI, and **55 automated tests** + `scripts/verify_publication.py`.
 - **Speaker Notes:** Close by returning to our opening question: we now have an audited, reproducible 2,878-scan pipeline that honestly separates what calibrated Level-1b data can measure today from the labeled validation needed before operational deployment. Invite judge questions.
 
 ---
