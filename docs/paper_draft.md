@@ -28,6 +28,20 @@ The Advanced Baseline Imager samples visible and infrared radiances at different
 
 The May 10–11 maximum above 10 MeV occurs at the opening boundary. It describes the available window and may miss an earlier peak. We integrated differential channels using the sensor-specific energy bounds and added the measured flux above 500 MeV [3]. Interpolation and high-energy extrapolation introduce uncertainty. These estimates require independent validation before comparison with operational alert thresholds.
 
+### 2.1 GOES-16 versus GOES-18 space-weather comparison
+
+Because GOES-16 ($75.2^\circ\text{W}$) and GOES-18 ($137.0^\circ\text{W}$) are separated by $61.8^\circ$ in geostationary longitude ($L \approx 6.6$), we also retrieved the ten-day GOES-18 `XRS` and `SGPS` archives using the same reconstruction (`data/exports/g16_vs_g18_sgps_comparison.csv`). Across 13,725 matched minutes, solar `XRS-B` fluxes agree to $r = 0.999997$ with identical peak UTC minutes in all five windows (median G18/G16 ratio `0.994`). Across the full ten-day proton record (14,386–14,400 matched minutes), reconstructed fluxes correlate strongly ($r = 0.987$ for `>10 MeV`, $0.987$ for `>50 MeV`, and $0.976$ for `>100 MeV`), while individual storm windows show longitudinal local-time differences in peak timing and amplitude:
+
+| Window | G16 vs. G18 `>10 MeV` peak (pfu) | `>10 MeV` $r$ | G16 vs. G18 `>50 MeV` peak (pfu) | `>50 MeV` $r$ | G16 vs. G18 `>100 MeV` peak (pfu) | `>100 MeV` $r$ |
+| :--- | :---: | ---: | :---: | ---: | :---: | ---: |
+| `event_1` | `324.0` vs. `231.8` | 0.940 | `19.49` vs. `19.58` | 0.994 | `6.65` vs. `6.96` | 0.986 |
+| `event_2` | `101.2` vs. `77.0` | 0.965 | `1.65` vs. `1.83` | 0.843 | `0.38` vs. `0.39` | 0.004 |
+| `event_3` | `942.4` vs. `902.9` | 0.990 | `102.33` vs. `93.00` | 0.978 | `13.85` vs. `9.29` | 0.965 |
+| `control_flare` | `0.78` vs. `0.82` | 0.012 | `0.40` vs. `0.43` | 0.004 | `0.35` vs. `0.40` | 0.000 |
+| `baseline` | `0.89` vs. `1.03` | 0.029 | `0.40` vs. `0.44` | 0.000 | `0.36` vs. `0.39` | 0.017 |
+
+In `control_flare` and `baseline`, both spacecraft confirm the flat galactic cosmic-ray floor (`~0.36–0.40 pfu` median `>10 MeV`, near-zero minute-to-minute correlation from independent counting noise). During `event_3`, peak times differ by up to 76 minutes (`>10 MeV` peaks at `08:03Z` on G18 vs. `09:19Z` on G16) and peak `>100 MeV` amplitude differs by 33% (`9.29` vs. `13.85 pfu`), motivating spacecraft-matched proton pairing when analyzing GOES-18 imagery.
+
 ## 3. Methods
 
 We retained each channel’s native grid. We used the visible channel (C02) when the solar zenith angle at the configured region centre exceeded 90° and the infrared channel (C13) throughout the day. Each scan contributes one rate. We removed fill values, calculated quality-flag fractions on jointly valid pixels and counted local outliers only among pixels with quality flag zero. A candidate exceeds the median residual by five robust standard deviations after subtraction of a 3 × 3 local median; 8-connected components separate isolated detections from multi-pixel clusters. The [methods](methods.md) specify the denominator, edge handling and synthetic checks.

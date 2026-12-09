@@ -3,7 +3,9 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,31 @@ OUT_DIR = "data/swpc"
 
 BASE_XRS = "https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/goes16/l2/data/xrsf-l2-avg1m_science"
 BASE_SGPS = "https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/goes16/l2/data/sgps-l2-avg1m"
+SATELLITE_CONFIG = {
+    "g16": {
+        "path_name": "goes16",
+        "file_tag": "g16",
+        "parquet_name": "goes16_swpc_flux.parquet",
+    },
+    "g18": {
+        "path_name": "goes18",
+        "file_tag": "g18",
+        "parquet_name": "goes18_swpc_flux.parquet",
+    },
+}
+
+
+def satellite_urls(satellite: str = "g16") -> tuple[str, str, str]:
+    """Return (xrs_base_url, sgps_base_url, filename_tag) for GOES-16 or GOES-18."""
+    key = satellite.strip().lower()
+    if key not in SATELLITE_CONFIG:
+        raise ValueError(f"Unsupported GOES satellite {satellite!r}; expected 'g16' or 'g18'")
+    info = SATELLITE_CONFIG[key]
+    base = (
+        "https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites"
+        f"/goes/{info['path_name']}/l2/data"
+    )
+    return f"{base}/xrsf-l2-avg1m_science", f"{base}/sgps-l2-avg1m", info["file_tag"]
 
 
 def _parse_utc(value: str, label: str) -> datetime:
@@ -76,24 +103,59 @@ def dates_from_config(config_or_path: dict[str, Any] | str | Path = CONFIG_PATH)
     return sorted(collected)
 
 
-def fetch_daily_nc(base_url: str, prefix: str, ymd: str, out_dir: str | Path = OUT_DIR) -> str:
-    os.makedirs(out_dir, exist_ok=True)
-    yyyy, mm = ymd[:4], ymd[4:6]
-    folder_url = f"{base_url}/{yyyy}/{mm}/"
+_INDEX_CACHE: dict[str, str] = {}
+
+
+def _fetch_index_html(folder_url: str) -> str:
+    cached = _INDEX_CACHE.get(folder_url)
+    if cached is not None:
+        return cached
     resp = requests.get(folder_url, timeout=30)
     resp.raise_for_status()
-    html = resp.text
-    match = re.search(rf"({prefix}_g16_d{ymd}_v[\d-]+\.nc)", html)
+    _INDEX_CACHE[folder_url] = resp.text
+    return resp.text
+
+
+def fetch_daily_nc(
+    base_url: str,
+    prefix: str,
+    ymd: str,
+    out_dir: str | Path = OUT_DIR,
+    *,
+    satellite: str = "g16",
+) -> str:
+    os.makedirs(out_dir, exist_ok=True)
+    _, _, file_tag = satellite_urls(satellite)
+    yyyy, mm = ymd[:4], ymd[4:6]
+    folder_url = f"{base_url}/{yyyy}/{mm}/"
+    html = _fetch_index_html(folder_url)
+    match = re.search(rf"({prefix}_{file_tag}_d{ymd}_v[\d-]+\.nc)", html)
     if not match:
-        raise FileNotFoundError(f"No file found for {prefix} on {ymd}")
+        raise FileNotFoundError(f"No file found for {prefix} ({file_tag}) on {ymd}")
     fname = match.group(1)
-    local_path = os.path.join(str(out_dir), fname)
-    if not os.path.exists(local_path):
-        r = requests.get(folder_url + fname, timeout=60)
-        r.raise_for_status()
-        with open(local_path, "wb") as f:
-            f.write(r.content)
-    return local_path
+    local_path = Path(out_dir) / fname
+    if not local_path.exists():
+        tmp_path = local_path.with_name(local_path.name + ".part")
+        last_error: Exception | None = None
+        for attempt in range(1, 4):
+            try:
+                with requests.get(folder_url + fname, stream=True, timeout=(15, 90)) as r:
+                    r.raise_for_status()
+                    with tmp_path.open("wb") as f:
+                        for chunk in r.iter_content(chunk_size=131072):
+                            if chunk:
+                                f.write(chunk)
+                tmp_path.replace(local_path)
+                last_error = None
+                break
+            except Exception as exc:
+                last_error = exc
+                tmp_path.unlink(missing_ok=True)
+                if attempt < 3:
+                    time.sleep(2 * attempt)
+        if last_error is not None:
+            raise last_error
+    return str(local_path)
 
 
 def clean_flux(arr: np.ndarray) -> np.ndarray:
@@ -356,9 +418,195 @@ def validate_official_integral_flux(
     return result
 
 
+def compare_g16_g18_sgps(
+    g16_flux_path: str | Path,
+    g18_flux_path: str | Path,
+    config_or_path: dict[str, Any] | str | Path = CONFIG_PATH,
+    output_path: str | Path | None = None,
+) -> pd.DataFrame:
+    """Compare GOES-16 (75.2W) and GOES-18 (137.0W) XRS/SGPS fluxes across windows."""
+    if isinstance(config_or_path, (str, Path)):
+        with Path(config_or_path).open(encoding="utf-8") as stream:
+            config = yaml.safe_load(stream)
+    else:
+        config = config_or_path
+    if not isinstance(config, dict) or not isinstance(config.get("events"), dict):
+        raise ValueError("Configuration must define an events mapping")
+
+    g16_path, g18_path = Path(g16_flux_path), Path(g18_flux_path)
+    if not g16_path.is_file():
+        raise FileNotFoundError(f"GOES-16 SWPC flux Parquet not found: {g16_path}")
+    if not g18_path.is_file():
+        raise FileNotFoundError(f"GOES-18 SWPC flux Parquet not found: {g18_path}")
+
+    channels = ("xrsb_flux", "proton_gt10", "proton_gt50", "proton_gt100")
+    g16 = pd.read_parquet(g16_path)[["time", *channels]].copy()
+    g18 = pd.read_parquet(g18_path)[["time", *channels]].copy()
+    for frame in (g16, g18):
+        frame["time"] = pd.to_datetime(frame["time"], utc=True).astype("datetime64[ns, UTC]")
+        for col in channels:
+            frame[col] = pd.to_numeric(frame[col], errors="coerce")
+
+    matched = pd.merge_asof(
+        g16.sort_values("time"),
+        g18.sort_values("time"),
+        on="time",
+        direction="nearest",
+        tolerance=pd.Timedelta("1min"),
+        suffixes=("_g16", "_g18"),
+    )
+
+    windows: list[tuple[str, pd.Timestamp | None, pd.Timestamp | None]] = [("all", None, None)]
+    for event_name, bounds in config["events"].items():
+        if not isinstance(bounds, dict) or not bounds.get("start") or not bounds.get("end"):
+            continue
+        start = pd.Timestamp(bounds["start"]).tz_convert("UTC")
+        end = pd.Timestamp(bounds["end"]).tz_convert("UTC")
+        windows.append((event_name, start, end))
+
+    rows: list[dict[str, Any]] = []
+    for window_name, start, end in windows:
+        if start is None or end is None:
+            sub = matched
+        else:
+            sub = matched[(matched["time"] >= start) & (matched["time"] < end)]
+        for channel in channels:
+            c16, c18 = f"{channel}_g16", f"{channel}_g18"
+            v16 = sub[c16].to_numpy(float)
+            v18 = sub[c18].to_numpy(float)
+            valid = np.isfinite(v16) & np.isfinite(v18)
+            paired = sub.loc[valid]
+            p16 = paired[c16].to_numpy(float)
+            p18 = paired[c18].to_numpy(float)
+
+            if len(paired) >= 2 and np.std(p16) > 0 and np.std(p18) > 0:
+                pearson_r = float(np.corrcoef(p16, p18)[0, 1])
+            else:
+                pearson_r = np.nan
+
+            pos = (p16 > 0) & (p18 > 0)
+            if pos.sum() >= 2 and np.std(np.log10(p16[pos])) > 0 and np.std(np.log10(p18[pos])) > 0:
+                log10_r = float(np.corrcoef(np.log10(p16[pos]), np.log10(p18[pos]))[0, 1])
+            else:
+                log10_r = np.nan
+
+            if len(paired):
+                idx16 = int(np.argmax(p16))
+                idx18 = int(np.argmax(p18))
+                g16_peak = float(p16[idx16])
+                g18_peak = float(p18[idx18])
+                g16_peak_utc = paired["time"].iloc[idx16].strftime("%Y-%m-%dT%H:%M:%SZ")
+                g18_peak_utc = paired["time"].iloc[idx18].strftime("%Y-%m-%dT%H:%M:%SZ")
+                peak_ratio = float(g18_peak / g16_peak) if g16_peak > 0 else np.nan
+                ratios = np.divide(p18, p16, out=np.full_like(p18, np.nan), where=p16 > 0)
+                med_ratio = float(np.nanmedian(ratios)) if np.isfinite(ratios).any() else np.nan
+                g16_med = float(np.median(p16))
+                g18_med = float(np.median(p18))
+                mad_diff = float(np.median(np.abs(p18 - p16)))
+            else:
+                g16_peak = g18_peak = peak_ratio = med_ratio = g16_med = g18_med = mad_diff = np.nan
+                g16_peak_utc = g18_peak_utc = ""
+
+            rows.append({
+                "window": window_name,
+                "channel": channel,
+                "n_matched_minutes": int(len(paired)),
+                "g16_peak": g16_peak,
+                "g16_peak_utc": g16_peak_utc,
+                "g18_peak": g18_peak,
+                "g18_peak_utc": g18_peak_utc,
+                "g18_to_g16_peak_ratio": peak_ratio,
+                "g16_median": g16_med,
+                "g18_median": g18_med,
+                "median_g18_to_g16_ratio": med_ratio,
+                "pearson_r": pearson_r,
+                "log10_pearson_r": log10_r,
+                "median_abs_diff": mad_diff,
+            })
+
+    result = pd.DataFrame(rows)
+    if output_path is not None:
+        destination = Path(output_path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        result.to_csv(destination, index=False, na_rep="")
+    return result
+
+
+def fetch_satellite_flux(
+    target_dates: list[str],
+    out_dir: Path,
+    *,
+    satellite: str = "g16",
+) -> Path:
+    """Download and merge daily XRS and SGPS NetCDFs for one GOES satellite."""
+    base_xrs, base_sgps, file_tag = satellite_urls(satellite)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    print(
+        f"Fetching {file_tag.upper()} SWPC XRS & SGPS archives for "
+        f"{len(target_dates)} UTC day(s): {', '.join(target_dates)}",
+        flush=True,
+    )
+    # Pre-populate monthly index pages, then download missing daily files concurrently.
+    for ymd in target_dates:
+        yyyy, mm = ymd[:4], ymd[4:6]
+        _fetch_index_html(f"{base_xrs}/{yyyy}/{mm}/")
+        _fetch_index_html(f"{base_sgps}/{yyyy}/{mm}/")
+
+    def _download_day(ymd: str) -> tuple[str, str, str]:
+        xrs_file = fetch_daily_nc(
+            base_xrs, "sci_xrsf-l2-avg1m", ymd, out_dir=out_dir, satellite=file_tag
+        )
+        sgps_file = fetch_daily_nc(
+            base_sgps, "sci_sgps-l2-avg1m", ymd, out_dir=out_dir, satellite=file_tag
+        )
+        print(f"  ready {file_tag.upper()} {ymd}", flush=True)
+        return ymd, xrs_file, sgps_file
+
+    with ThreadPoolExecutor(max_workers=min(3, max(1, len(target_dates)))) as pool:
+        downloaded = list(pool.map(_download_day, target_dates))
+
+    records = []
+    for idx, (_, xrs_file, sgps_file) in enumerate(downloaded):
+
+        with xr.open_dataset(xrs_file, engine="netcdf4") as ds_x, \
+             xr.open_dataset(sgps_file, engine="netcdf4") as ds_p:
+
+            xrsb_flag = ds_x["xrsb_flag"].values
+            xrsa = clean_flux(ds_x["xrsa_flux"].values)
+            xrsb = clean_flux(ds_x["xrsb_flux"].values)
+            xrsb[xrsb_flag != 0] = np.nan
+
+            df_x = pd.DataFrame({
+                "time": pd.to_datetime(ds_x["time"].values, utc=True),
+                "xrsa_flux": xrsa,
+                "xrsb_flux": xrsb,
+                "xrsb_flag": xrsb_flag,
+            })
+
+            df_p = extract_integral_protons(ds_p, verbose=(idx == 0))
+
+            merged = pd.merge_asof(
+                df_x.sort_values("time"),
+                df_p.sort_values("time"),
+                on="time",
+                tolerance=pd.Timedelta("1min"),
+                direction="nearest",
+            )
+            records.append(merged)
+
+    full_df = pd.concat(records, ignore_index=True)
+    out_path = out_dir / SATELLITE_CONFIG[file_tag]["parquet_name"]
+    full_df.to_parquet(out_path, index=False)
+
+    print(f"\nSaved {len(full_df)} {file_tag.upper()} rows to {out_path}")
+    print(full_df[["xrsb_flux", "proton_gt10", "proton_gt50", "proton_gt100"]].describe())
+    print("Time range:", full_df["time"].min(), "->", full_df["time"].max())
+    return out_path
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Fetch GOES-16 XRS X-ray and SGPS integral proton fluxes for configured dates."
+        description="Fetch GOES-16/18 XRS X-ray and SGPS integral proton fluxes for configured dates."
     )
     parser.add_argument(
         "--config",
@@ -377,6 +625,12 @@ def main(argv: list[str] | None = None) -> None:
         help="Output directory for NetCDF cache and Parquet export (overrides paths.swpc)",
     )
     parser.add_argument(
+        "--satellite",
+        choices=("g16", "g18", "both"),
+        default="g16",
+        help="GOES spacecraft archive to fetch (default: g16)",
+    )
+    parser.add_argument(
         "--validate-existing",
         action="store_true",
         help="Compare the existing reconstruction with cached official AvgIntProtonFlux NetCDFs, without downloading",
@@ -385,6 +639,16 @@ def main(argv: list[str] | None = None) -> None:
         "--validation-output",
         type=Path,
         default=PROJECT_ROOT / "data" / "exports" / "swpc_integral_validation.csv",
+    )
+    parser.add_argument(
+        "--compare-satellites",
+        action="store_true",
+        help="Compare cached GOES-16 and GOES-18 SWPC Parquet archives and export summary CSV",
+    )
+    parser.add_argument(
+        "--comparison-output",
+        type=Path,
+        default=PROJECT_ROOT / "data" / "exports" / "g16_vs_g18_sgps_comparison.csv",
     )
     args = parser.parse_args(argv)
 
@@ -416,46 +680,27 @@ def main(argv: list[str] | None = None) -> None:
             f"wrote {args.validation_output}"
         )
         return
-    print(f"Fetching SWPC XRS & SGPS archives for {len(target_dates)} UTC day(s): {', '.join(target_dates)}")
+    if args.compare_satellites:
+        comparison = compare_g16_g18_sgps(
+            out_dir / "goes16_swpc_flux.parquet",
+            out_dir / "goes18_swpc_flux.parquet",
+            config or args.config,
+            args.comparison_output,
+        )
+        print(f"Wrote {len(comparison)} G16-vs-G18 SWPC comparison rows to {args.comparison_output}")
+        return
 
-    records = []
-    for idx, ymd in enumerate(target_dates):
-        xrs_file = fetch_daily_nc(BASE_XRS, "sci_xrsf-l2-avg1m", ymd, out_dir=out_dir)
-        sgps_file = fetch_daily_nc(BASE_SGPS, "sci_sgps-l2-avg1m", ymd, out_dir=out_dir)
-
-        with xr.open_dataset(xrs_file, engine="netcdf4") as ds_x, \
-             xr.open_dataset(sgps_file, engine="netcdf4") as ds_p:
-
-            xrsb_flag = ds_x["xrsb_flag"].values
-            xrsa = clean_flux(ds_x["xrsa_flux"].values)
-            xrsb = clean_flux(ds_x["xrsb_flux"].values)
-            xrsb[xrsb_flag != 0] = np.nan
-
-            df_x = pd.DataFrame({
-                "time": pd.to_datetime(ds_x["time"].values, utc=True),
-                "xrsa_flux": xrsa,
-                "xrsb_flux": xrsb,
-                "xrsb_flag": xrsb_flag,
-            })
-
-            df_p = extract_integral_protons(ds_p, verbose=(idx == 0))
-
-            merged = pd.merge_asof(
-                df_x.sort_values("time"),
-                df_p.sort_values("time"),
-                on="time",
-                tolerance=pd.Timedelta("1min"),
-                direction="nearest",
-            )
-            records.append(merged)
-
-    full_df = pd.concat(records, ignore_index=True)
-    out_path = out_dir / "goes16_swpc_flux.parquet"
-    full_df.to_parquet(out_path, index=False)
-
-    print(f"\nSaved {len(full_df)} rows to {out_path}")
-    print(full_df[["xrsb_flux", "proton_gt10", "proton_gt50", "proton_gt100"]].describe())
-    print("Time range:", full_df["time"].min(), "->", full_df["time"].max())
+    satellites = ("g16", "g18") if args.satellite == "both" else (args.satellite,)
+    for sat in satellites:
+        fetch_satellite_flux(target_dates, out_dir, satellite=sat)
+    if args.satellite == "both":
+        comparison = compare_g16_g18_sgps(
+            out_dir / "goes16_swpc_flux.parquet",
+            out_dir / "goes18_swpc_flux.parquet",
+            config or args.config,
+            args.comparison_output,
+        )
+        print(f"Wrote {len(comparison)} G16-vs-G18 SWPC comparison rows to {args.comparison_output}")
 
 
 if __name__ == "__main__":

@@ -490,7 +490,7 @@
               </tr>
             </tbody>
           </table>
-          <div class="fig-caption" style="text-align:left; margin-top:8px;">Peaks verified offline &amp; against 10-day NOAA GOES-16 XRS/SGPS archives via <code>scripts/verify_publication.py</code> (Table 1 of <code>paper_draft.md</code>).</div>
+          <div class="fig-caption" style="text-align:left; margin-top:8px;">G16 peaks verified via <code>verify_publication.py</code>. Independent <strong>GOES-18 SGPS</strong> (137°W, <code>g16_vs_g18_sgps_comparison.csv</code>) confirms XRS-B (<em>r</em> = 0.999997) and tracks storm protons closely (10-day <em>r</em> = 0.976–0.987), with longitudinal peak shifts (e.g., <code>event_1</code> 231.8 / 6.96 pfu; <code>event_3</code> 902.9 / 9.29 pfu; <code>control_flare</code> 0.82 pfu).</div>
         </div>
       </div>
       <div class="notes">
@@ -630,7 +630,7 @@
           <ul>
             <li><strong>Spatial overlap &amp; missing labels:</strong> Mean Jaccard 0.43–0.55 and lack of independent strike labels prevent quantifying missed particle hits.</li>
             <li><strong>Time gaps &amp; lag selection:</strong> Row-index offsets cross the 730-min daylight gap in <code>event_2</code> <code>C02</code> and two NOAA-missing <code>event_3</code> <code>C13</code> scans (<code>05:10Z</code>, <code>09:10Z</code>); EUMETSAT returned HTTP 403.</li>
-            <li><strong>SGPS flux provenance:</strong> Cached NOAA <code>AvgIntProtonFlux</code> is P11 <code>&gt;500 MeV</code> (<em>r</em> = &minus;0.0377 vs. reconstructed <code>&gt;10 MeV</code>; range consistency check only, not like-for-like validation).</li>
+            <li><strong>SGPS flux provenance &amp; G18 check:</strong> Cached NOAA <code>AvgIntProtonFlux</code> is P11 <code>&gt;500 MeV</code> (<em>r</em> = &minus;0.0377 vs. reconstructed <code>&gt;10 MeV</code>; range check only). Independent GOES-18 SGPS confirms storm dynamics (<em>r</em> = 0.976–0.987) while revealing up to 76-min / 33% East–West peak differences at <em>L</em> ≈ 6.6.</li>
           </ul>
         </div>
       </div>

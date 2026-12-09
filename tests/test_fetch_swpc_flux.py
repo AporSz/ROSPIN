@@ -5,8 +5,10 @@ import xarray as xr
 
 from src.ingestion.fetch_swpc_flux import (
     clean_flux,
+    compare_g16_g18_sgps,
     dates_from_config,
     extract_integral_protons,
+    satellite_urls,
     validate_official_integral_flux,
 )
 
@@ -178,3 +180,52 @@ def test_official_integral_validation_records_actual_channel_metadata(tmp_path):
     assert overall["pearson_r"] == pytest.approx(1.0)
     assert overall["fraction_gt10_at_least_official"] == 1.0
     assert output.is_file()
+
+
+def test_satellite_urls_supports_g16_and_g18():
+    xrs16, sgps16, tag16 = satellite_urls("g16")
+    xrs18, sgps18, tag18 = satellite_urls("G18")
+    assert "goes16" in xrs16 and "goes16" in sgps16 and tag16 == "g16"
+    assert "goes18" in xrs18 and "goes18" in sgps18 and tag18 == "g18"
+    with pytest.raises(ValueError, match="Unsupported GOES satellite"):
+        satellite_urls("g19")
+
+
+def test_compare_g16_g18_sgps_computes_window_peaks_and_ratios(tmp_path):
+    times = pd.date_range("2024-05-11T00:00:00Z", periods=5, freq="1min")
+    g16 = pd.DataFrame({
+        "time": times,
+        "xrsb_flux": [1e-5, 2e-5, 5e-5, 2e-5, 1e-5],
+        "proton_gt10": [10.0, 20.0, 50.0, 40.0, 30.0],
+        "proton_gt50": [1.0, 2.0, 5.0, 4.0, 3.0],
+        "proton_gt100": [0.5, 1.0, 2.5, 2.0, 1.5],
+    })
+    g18 = pd.DataFrame({
+        "time": times,
+        "xrsb_flux": [1e-5, 2e-5, 5e-5, 2e-5, 1e-5],
+        "proton_gt10": [12.0, 24.0, 60.0, 48.0, 36.0],
+        "proton_gt50": [1.1, 2.2, 5.5, 4.4, 3.3],
+        "proton_gt100": [0.55, 1.1, 2.75, 2.2, 1.65],
+    })
+    p16 = tmp_path / "goes16_swpc_flux.parquet"
+    p18 = tmp_path / "goes18_swpc_flux.parquet"
+    g16.to_parquet(p16, index=False)
+    g18.to_parquet(p18, index=False)
+    cfg = {
+        "events": {
+            "event_1": {
+                "start": "2024-05-11T00:00:00Z",
+                "end": "2024-05-11T00:05:00Z",
+            }
+        }
+    }
+    out_csv = tmp_path / "g16_vs_g18_sgps_comparison.csv"
+    df = compare_g16_g18_sgps(p16, p18, cfg, out_csv)
+    assert out_csv.is_file()
+    row = df[(df["window"] == "event_1") & (df["channel"] == "proton_gt10")].iloc[0]
+    assert row["n_matched_minutes"] == 5
+    assert row["g16_peak"] == pytest.approx(50.0)
+    assert row["g18_peak"] == pytest.approx(60.0)
+    assert row["g18_to_g16_peak_ratio"] == pytest.approx(1.2)
+    assert row["pearson_r"] == pytest.approx(1.0)
+    assert row["log10_pearson_r"] == pytest.approx(1.0)
