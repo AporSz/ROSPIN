@@ -33,11 +33,62 @@ METRIC_FIELDS = (
 )
 
 
+def destripe_dark_frame(
+    rad_2d: np.ndarray,
+    dqf_2d: np.ndarray,
+    *,
+    clip_sigma: float = 3.0,
+) -> np.ndarray:
+    """Suppress fixed-pattern column and row readout striping on DQF==0 pixels.
+
+    Uses robust sigma-clipped column and row means so sub-ADC-step readout
+    offsets are removed without being skewed by isolated bright radiation
+    spikes. Preserves global median level and leaves non-DQF-0 pixels untouched.
+    """
+    rad = np.asarray(rad_2d, dtype=np.float64)
+    dqf = np.asarray(dqf_2d)
+    if rad.ndim != 2 or dqf.shape != rad.shape:
+        raise ValueError("Rad and DQF must be same-shape 2-D arrays")
+    if clip_sigma <= 0:
+        raise ValueError("clip_sigma must be positive")
+
+    good = np.isfinite(rad) & np.isfinite(dqf) & (dqf == 0)
+    if int(good.sum()) < 25:
+        return rad.astype(np.float32, copy=True)
+
+    global_med = float(np.median(rad[good]))
+    global_mad = float(1.4826 * np.median(np.abs(rad[good] - global_med)))
+    if not np.isfinite(global_mad) or global_mad == 0.0:
+        clipped_good = good
+    else:
+        clipped_good = good & (np.abs(rad - global_med) <= clip_sigma * global_mad)
+        if int(clipped_good.sum()) < 25:
+            clipped_good = good
+
+    out = rad.copy()
+    col_count = clipped_good.sum(axis=0)
+    col_sum = np.where(clipped_good, out, 0.0).sum(axis=0)
+    col_mean = np.where(col_count > 0, col_sum / np.maximum(col_count, 1), global_med)
+    col_ref = float(np.median(col_mean[col_count > 0])) if np.any(col_count > 0) else global_med
+    col_offset = np.where(col_count > 0, col_mean - col_ref, 0.0)
+    out = np.where(good, out - col_offset[None, :], out)
+
+    row_count = clipped_good.sum(axis=1)
+    row_sum = np.where(clipped_good, out, 0.0).sum(axis=1)
+    row_mean = np.where(row_count > 0, row_sum / np.maximum(row_count, 1), global_med)
+    row_ref = float(np.median(row_mean[row_count > 0])) if np.any(row_count > 0) else global_med
+    row_offset = np.where(row_count > 0, row_mean - row_ref, 0.0)
+    out = np.where(good, out - row_offset[:, None], out)
+    return out.astype(np.float32)
+
+
 def compute_outlier_mask(
     rad_2d: np.ndarray,
     dqf_2d: np.ndarray,
     sigma_thresh: float = 5.0,
     filter_size: int = 3,
+    *,
+    destripe: bool = False,
 ) -> tuple[np.ndarray, float]:
     """Return positive local-median outliers on valid DQF-0 pixels and MAD scale."""
     rad = np.asarray(rad_2d)
@@ -52,6 +103,9 @@ def compute_outlier_mask(
     good = np.isfinite(rad) & np.isfinite(dqf) & (dqf == 0)
     if int(good.sum()) < 25:
         return np.zeros(rad.shape, dtype=bool), float("nan")
+
+    if destripe:
+        rad = destripe_dark_frame(rad, dqf)
 
     fill_value = float(np.median(rad[good]))
     filtered_input = np.where(good, rad, fill_value)
@@ -72,6 +126,8 @@ def compute_scan_metrics(
     dqf_2d: np.ndarray,
     sigma_thresh: float = 5.0,
     filter_size: int = 3,
+    *,
+    destripe: bool = False,
 ) -> dict[str, int | float]:
     """Compute DQF and positive local-spike metrics for one native-grid scan."""
     rad = np.asarray(rad_2d)
@@ -121,7 +177,7 @@ def compute_scan_metrics(
         }
 
     outlier_mask, mad_sigma = compute_outlier_mask(
-        rad, dqf, sigma_thresh=sigma_thresh, filter_size=filter_size
+        rad, dqf, sigma_thresh=sigma_thresh, filter_size=filter_size, destripe=destripe
     )
     component_labels, component_count = label(
         outlier_mask, structure=np.ones((3, 3), dtype=np.uint8)
@@ -193,6 +249,7 @@ def process_abi_dataset(
     *,
     event: str = "",
     roi_lat_lon: dict[str, float] | None = None,
+    destripe_c02: bool = False,
 ) -> pd.DataFrame:
     """Process either one 2-D scalar-t scan or a 3-D time/y/x dataset."""
     if "Rad" not in ds or "DQF" not in ds:
@@ -237,8 +294,11 @@ def process_abi_dataset(
 
     rows = []
     for timestamp, rad, dqf in scans:
-        metrics = compute_scan_metrics(rad, dqf)
         sza = solar_zenith_angle(timestamp, center_lat, center_lon) if roi else np.nan
+        apply_destripe = bool(
+            destripe_c02 and band.upper() == "C02" and (not roi or (np.isfinite(sza) and sza > 90.0))
+        )
+        metrics = compute_scan_metrics(rad, dqf, destripe=apply_destripe)
         view_zenith = (
             _view_zenith(center_lat, center_lon, projection_attrs)
             if roi and {"semi_major_axis", "semi_minor_axis", "perspective_point_height", "longitude_of_projection_origin"} <= projection_attrs.keys()
@@ -264,6 +324,7 @@ def process_event_scans(
     processed_root: str | Path = PROJECT_ROOT / "data" / "processed",
     *,
     events: list[str] | None = None,
+    destripe_c02: bool = False,
 ) -> pd.DataFrame:
     """Read each cropped scan under the selected event directories."""
     root = Path(processed_root)
@@ -280,6 +341,7 @@ def process_event_scans(
                         rows.append(process_abi_dataset(
                             ds, satellite_dir.name, band_dir.name,
                             event=event,
+                            destripe_c02=destripe_c02,
                         ))
     if not rows:
         raise FileNotFoundError(f"No cropped scan NetCDF files found under {root}")
@@ -292,9 +354,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--processed-root", type=Path, default=PROJECT_ROOT / "data" / "processed")
     parser.add_argument("--exports-dir", type=Path, default=PROJECT_ROOT / "data" / "exports")
     parser.add_argument("--events", nargs="*")
+    parser.add_argument(
+        "--destripe-c02",
+        action="store_true",
+        help="Apply sigma-clipped column/row de-striping to nightside C02 scans before MAD filtering",
+    )
     args = parser.parse_args(argv)
     try:
-        frame = process_event_scans(args.processed_root, events=args.events)
+        frame = process_event_scans(
+            args.processed_root, events=args.events, destripe_c02=args.destripe_c02
+        )
         args.exports_dir.mkdir(parents=True, exist_ok=True)
         parquet_path = args.exports_dir / "all_events_metrics.parquet"
         csv_path = args.exports_dir / "all_events_metrics.csv"
