@@ -173,15 +173,61 @@ def _measure_empirical_recovery(
     return pd.DataFrame(curve_rows), rates, representative
 
 
+def _load_saved_recovery(
+    recovery_path: Path,
+) -> tuple[pd.DataFrame, dict[str, float]]:
+    """Load tracked empirical recovery curves when baseline NetCDFs are absent."""
+    required = {
+        "band", "morphology", "amplitude_sigma",
+        "detection_efficiency", "ci_low", "ci_high",
+        "baseline_fpr_scan_mean_ppm",
+    }
+    curve = _read_table(recovery_path)
+    if missing := required - set(curve.columns):
+        raise ValueError(
+            f"Saved recovery CSV missing columns: {', '.join(sorted(missing))}"
+        )
+    rates: dict[str, float] = {}
+    for band in ("C02", "C13"):
+        band_rows = curve[curve["band"] == band]
+        if band_rows.empty:
+            raise ValueError(f"Saved recovery CSV has no rows for {band}")
+        rates[band] = float(band_rows["baseline_fpr_scan_mean_ppm"].iloc[0])
+    return curve, rates
+
+
+def _synthetic_c13_representative() -> tuple[np.ndarray, np.ndarray, float]:
+    """Deterministic fallback C13 thermal-gradient patch for clean checkouts."""
+    rng = np.random.default_rng(7)
+    y_grad = np.linspace(80.0, 95.0, 64)[:, None]
+    x_grad = np.linspace(-2.0, 2.0, 64)[None, :]
+    patch = (y_grad + x_grad + rng.normal(0.0, 0.12, size=(64, 64))).astype(np.float32)
+    mask, mad_sigma = compute_outlier_mask(patch, np.zeros(patch.shape, dtype=np.int8))
+    return patch, mask, float(mad_sigma if np.isfinite(mad_sigma) and mad_sigma > 0 else 0.12)
+
+
 def _save_roi_synthetic(
     metrics: pd.DataFrame,
     processed_root: Path,
     output: Path,
     recovery_output: Path,
+    *,
+    recovery_input: Path | None = None,
 ) -> None:
-    curve, false_positive_rates, representative = _measure_empirical_recovery(
-        metrics, processed_root
-    )
+    computed_fresh = False
+    panel_title = "Baseline C13 scan + injection"
+    try:
+        curve, false_positive_rates, representative = _measure_empirical_recovery(
+            metrics, processed_root
+        )
+        computed_fresh = True
+    except FileNotFoundError:
+        cached = recovery_input or recovery_output
+        if not cached.is_file():
+            raise
+        curve, false_positive_rates = _load_saved_recovery(cached)
+        representative = _synthetic_c13_representative()
+        panel_title = "Synthetic C13 gradient + injection"
     bounds = ["roi_lon_min", "roi_lon_max", "roi_lat_min", "roi_lat_max"]
     roi = metrics.dropna(subset=bounds).drop_duplicates(bounds)
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.9), constrained_layout=True)
@@ -210,7 +256,7 @@ def _save_roi_synthetic(
         label="+8σ 2×2 injection",
     )
     axes[1].grid(False)
-    axes[1].set_title("Baseline C13 scan + injection")
+    axes[1].set_title(panel_title)
     axes[1].set_xlabel("Native-grid x pixel")
     axes[1].set_ylabel("Native-grid y pixel")
     axes[1].legend()
@@ -258,8 +304,9 @@ def _save_roi_synthetic(
         fontsize=7,
         bbox={"facecolor": "white", "alpha": 0.8, "edgecolor": "none"},
     )
-    recovery_output.parent.mkdir(parents=True, exist_ok=True)
-    curve.to_csv(recovery_output, index=False, na_rep="")
+    if computed_fresh:
+        recovery_output.parent.mkdir(parents=True, exist_ok=True)
+        curve.to_csv(recovery_output, index=False, na_rep="")
     fig.savefig(output / "figure_1_method_and_injection.png")
     plt.close(fig)
 
@@ -370,6 +417,7 @@ def make_figures(
     *,
     flux_path: str | Path = PROJECT_ROOT / "data" / "swpc" / "goes16_swpc_flux.parquet",
     processed_root: str | Path = PROJECT_ROOT / "data" / "processed",
+    recovery_output: str | Path | None = None,
 ) -> list[Path]:
     """Generate the four project figures using exported metrics and SWPC data."""
     exports = Path(exports_dir)
@@ -390,13 +438,20 @@ def make_figures(
     processed = Path(processed_root)
     if not processed.is_absolute():
         processed = PROJECT_ROOT / processed
+    recovery_dest = Path(recovery_output) if recovery_output is not None else exports / "empirical_spike_recovery.csv"
+    if not recovery_dest.is_absolute():
+        recovery_dest = PROJECT_ROOT / recovery_dest
     flux = _read_table(flux_source)
     metrics = _as_utc(metrics)
     plt.style.use(STYLE_PATH)
     plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False,
                          "xtick.minor.visible": False, "ytick.minor.visible": False})
     _save_roi_synthetic(
-        metrics, processed, output, exports / "empirical_spike_recovery.csv"
+        metrics,
+        processed,
+        output,
+        recovery_dest,
+        recovery_input=exports / "empirical_spike_recovery.csv",
     )
     _save_event_timeseries(metrics, flux, output)
     _save_event_comparison(metrics, stats, output)
@@ -415,11 +470,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--processed-root", type=Path, default=PROJECT_ROOT / "data" / "processed"
     )
+    parser.add_argument(
+        "--recovery-output", type=Path, default=None,
+        help="Optional CSV path for recomputed empirical recovery curves",
+    )
     args = parser.parse_args(argv)
     try:
         figures = make_figures(
             args.exports_dir, args.output_dir,
             flux_path=args.flux, processed_root=args.processed_root,
+            recovery_output=args.recovery_output,
         )
     except (OSError, ValueError, KeyError) as exc:
         parser.error(str(exc))

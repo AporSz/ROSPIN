@@ -343,9 +343,9 @@ def render_markdown_report(
             "",
             "## Storage and temporary-file audit",
             "",
-            f"- Total `{processed_root}/` footprint: {_format_size(processed_total_bytes)} "
+            f"- Total `{_display_path(processed_root)}/` footprint: {_format_size(processed_total_bytes)} "
             f"({processed_total_bytes:,} bytes).",
-            f"- `.nc` files remaining directly in `{raw_dir}/`: **{raw_tmp_nc_count}**.",
+            f"- `.nc` files remaining directly in `{_display_path(raw_dir)}/`: **{raw_tmp_nc_count}**.",
             f"- G18 ingestion included in this run: **{'yes' if include_g18 else 'no (existing data audited where present)'}**.",
             "",
             "The machine-readable per-event/satellite counts and missing cadence "
@@ -371,6 +371,13 @@ def _band_counts(row: dict[str, Any] | None) -> str:
 
 def _band_missing(row: dict[str, Any] | None) -> str:
     return f"{row['c13_missing_cadences']} / {row['c02_missing_cadences']}" if row else "—"
+
+
+def _display_path(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
+    except ValueError:
+        return str(path)
 
 
 def _format_size(byte_count: int) -> str:

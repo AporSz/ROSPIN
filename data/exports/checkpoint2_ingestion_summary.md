@@ -22,8 +22,8 @@ The configured ROI is [-5.0, 5.0]° latitude × [-110.0, -100.0]° longitude. Ea
 
 ## Storage and temporary-file audit
 
-- Total `/home/apor/Documents/My_Things/projects/Rospin/ROSPIN/data/processed/` footprint: 6.91 GiB (7,414,237,662 bytes).
-- `.nc` files remaining directly in `/home/apor/Documents/My_Things/projects/Rospin/ROSPIN/data/raw_tmp/`: **0**.
+- Total `data/processed/` footprint: 6.91 GiB (7,414,237,662 bytes).
+- `.nc` files remaining directly in `data/raw_tmp/`: **0**.
 - G18 ingestion included in this run: **yes**.
 
 The machine-readable per-event/satellite counts and missing cadence timestamps are in `ingestion_audit.csv`.

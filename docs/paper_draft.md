@@ -194,7 +194,13 @@ We searched offsets of −18 to +18 rows and retained the signed correlation wit
 | `event_3` | G18 | C13 | `proton_gt50` | 144 | -180 | 0.705844 | 0.658683 | 1.000000 |
 | `event_3` | G18 | C13 | `proton_gt100` | 144 | -180 | 0.808246 | 0.483034 | 1.000000 |
 
+![Co-temporal GOES-16 and GOES-18 infrared outlier rates and selected-lag correlations](../figures/figure_4_cross_validation_and_lags.png)
+
 **Figure 4.** Each point pairs simultaneous infrared scans during Event 1. The bars show GOES-16 correlations at the selected offsets. Selected correlations are descriptive; their zero-lag permutation p-values do not test the lagged peaks.
+
+![Quiet baseline versus May 11, 2024 nightside GOES-16 C02 detector snow visual stamp](../figures/figure_5_detector_snow_stamp.png)
+
+**Figure 5.** Native-grid ($0.5\text{ km}$) GOES-16 `C02` deep-night visual stamp (`[-5°, 5°] × [-110°, -100°]`) comparing a quiet baseline frame (`2024-05-02 07:05 UTC`, `SZA = 164.6°`, `0` candidate spikes, reconstructed `>10/>50/>100 MeV` flux `0.376 / 0.270 / 0.258 pfu`) with a May 11 storm frame (`2024-05-11 06:05 UTC`, `SZA = 158.2°`, one 2-pixel `>5σ_MAD` cluster peaking at `+31.3σ_MAD` / `0.515 ppm`, reconstructed flux `44.44 / 9.98 / 4.39 pfu`). Visual stamps illustrate how the $3 \times 3$ local-median detector isolates compact bright candidates on dark ocean scenes; they do not by themselves confirm particle causation without independent strike labels.
 
 ## 5. Discussion and conclusions
 
@@ -202,12 +208,12 @@ The GOES-16 quiet baseline averaged 60,474 C13 outliers per million eligible pix
 
 The corrected footprints share the full configured ROI, and scan-level rate correlations range from 0.873 to 0.999. The geographic outlier masks also overlap substantially: mean spatial Jaccard values range from 0.427 to 0.550, and coincident-cell fractions from 0.621 to 0.960. This is not evidence that the satellites registered independent focal-plane hits; common cloud or surface features and viewing-angle effects may contribute. Nor does temporal correlation establish a proton cause. A licensing error prevented the planned EUMETSAT comparison.
 
-### 5.4 Operational Space-Weather "Secondary Dosimeter" & Cloud-Mask Pre-Filter
+### 5.1 Proposed operational concept: secondary dosimeter and L1b pre-filter
 
-Beyond retrospective storm forensics, the lightweight $3 \times 3$ local-median MAD filter operates in milliseconds per cropped ROI frame using only standard operational Level-1b radiances and `DQF` layers. Operational meteorological agencies (**NOAA/NESDIS** for GOES-R ABI and **EUMETSAT** for MSG/SEVIRI and MTG/FCI) can deploy this workflow in real time for two complementary operational functions:
+If future validation with independent particle-strike labels confirms detector attribution and recall, the lightweight $3 \times 3$ local-median MAD filter operates rapidly on cropped ROI frames using only standard operational Level-1b radiances and `DQF` layers. Under that prerequisite, meteorological agencies (**NOAA/NESDIS** for GOES-R ABI and **EUMETSAT** for MSG/SEVIRI and MTG/FCI) could evaluate this workflow for two complementary operational concepts:
 
-1. **Zero-Hardware "Secondary Dosimeter" for Focal-Plane Single-Event Transients:** Continuous monitoring of nightside VNIR (`C02`) dark-target spike rates and connected-component streak morphology turns existing geostationary imaging focal planes into passive, distributed radiation-hit monitors at $L \approx 6.6$. Unlike dedicated space-weather instruments (`SEISS`/`SGPS`) mounted externally on the spacecraft bus, focal-plane spike telemetry measures ionizing particle penetration *directly inside the optical cryostat* after spacecraft shielding—requiring zero additional mass, power, or downlink bandwidth.
-2. **Automated Level-1b/Level-2 Quality Pre-Filter During Severe SPEs:** Running the $>5\hat{\sigma}_{\text{MAD}}$ single-pixel and streak detector upstream of automated Level-2 retrievals provides an auxiliary transient-radiation flag prior to cloud-masking, convective overshooting-top detection, nighttime sea-surface temperature (SST) inversion, and numerical weather prediction (NWP) radiance assimilation—preventing unflagged cosmic-ray or SPE hits from masquerading as isolated cold cloud tops or sub-kilometer hot spots during extreme radiation storms.
+1. **Zero-Hardware "Secondary Dosimeter" Concept:** Continuous monitoring of deep-night VNIR (`C02`) dark-target spike rates and connected-component streak morphology could serve as a passive, distributed focal-plane transient monitor at $L \approx 6.6$—measuring anomalies directly inside the optical cryostat with zero added spacecraft mass, power, or downlink bandwidth.
+2. **Level-1b/Level-2 Quality Pre-Filter Concept:** Running the $>5\hat{\sigma}_{\text{MAD}}$ single-pixel and streak detector upstream of automated Level-2 retrievals could provide an auxiliary transient flag prior to cloud-masking, convective overshooting-top detection, nighttime sea-surface temperature (SST) inversion, and numerical weather prediction (NWP) radiance assimilation during severe radiation storms.
 
 ---
 A stronger test would retain a regular UTC grid with missing observations explicitly masked, compare event and control means directly, and repeat the complete lag search inside each permutation. Independent particle measurements and location-matched injection tests would help calibrate the detector. Until then, these measurements describe image structure. They cannot quantify the fraction of missed proton hits, a shielding threshold or the reliability of downstream weather products.

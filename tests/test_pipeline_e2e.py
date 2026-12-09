@@ -114,3 +114,17 @@ def test_offline_metrics_stats_and_figure_pipeline(tmp_path):
     assert set(recovery["morphology"]) == {"single_pixel", "two_by_two"}
     assert recovery["injection_trials"].gt(0).all()
     assert recovery["baseline_fpr_scan_mean_ppm"].notna().all()
+
+    # Clean-checkout fallback: generate all 4 figures without baseline NetCDFs
+    # while leaving the tracked empirical recovery CSV untouched.
+    saved_recovery_bytes = (exports / "empirical_spike_recovery.csv").read_bytes()
+    clean_figs_dir = tmp_path / "clean_figures"
+    clean_figures = make_figures(
+        exports,
+        clean_figs_dir,
+        flux_path=flux_path,
+        processed_root=tmp_path / "empty_processed",
+    )
+    assert len(clean_figures) == 4
+    assert all(path.stat().st_size > 1000 for path in clean_figures)
+    assert (exports / "empirical_spike_recovery.csv").read_bytes() == saved_recovery_bytes
