@@ -14,7 +14,7 @@ goes:
 
 events:
   event_1:
-    start: "2024-05-10T18:00:00Z"   # May storm. Historical scans cover 95°W to 85°W.
+    start: "2024-05-10T18:00:00Z"   # May 10-11, 2024 G5 storm & GLE #74 (AR3664 X5.8; locked ROI 110°W-100°W)
     end: "2024-05-11T18:00:00Z"
   event_2:
     start: "2024-05-14T12:00:00Z"   # AR3664 X8.7 flare & secondary SEP surge (May 14-15, 2024)

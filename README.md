@@ -100,9 +100,12 @@ python -m src.visualization.make_figures --flux data/swpc/paper-check/goes16_swp
 ```
 
 Use a clean checkout for the plot command. The figure generator prefers
-a local metrics Parquet file when one exists. The verifier always reads the
-tracked CSV. Reproducing the published numbers checks consistency with this
-pipeline. It cannot validate the physical interpretation of a proton estimate.
+a local metrics Parquet file when one exists, and falls back to the tracked
+`data/exports/empirical_spike_recovery.csv` (without modifying it) when
+baseline NetCDF files are absent under `data/processed/`. The verifier always
+reads the tracked CSV. Reproducing the published numbers checks consistency
+with this pipeline. It cannot validate the physical interpretation of a proton
+estimate.
 
 ## Fresh acquisition and analysis
 

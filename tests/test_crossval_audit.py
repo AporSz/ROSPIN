@@ -161,6 +161,19 @@ def test_batch_audit_counts_slots_and_renders_checkpoint_summary(tmp_path):
     assert "## Ingestion errors" in report
     assert "noaa-goes16: downloader exited with status 2" in report
 
+    repo_report = render_markdown_report(
+        rows,
+        config=config,
+        include_g18=False,
+        processed_total_bytes=0,
+        raw_tmp_nc_count=0,
+        processed_root=batch_audit.PROJECT_ROOT / "data" / "processed",
+        raw_dir=batch_audit.PROJECT_ROOT / "data" / "raw_tmp",
+        alignment_manifest=alignment,
+    )
+    assert "Total `data/processed/` footprint" in repo_report
+    assert "directly in `data/raw_tmp/`" in repo_report
+
 
 def test_batch_audit_passes_selected_roots_and_config_to_downloader(
     tmp_path, monkeypatch
