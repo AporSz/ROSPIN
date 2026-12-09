@@ -235,6 +235,8 @@ def render_markdown_report(
     include_g18: bool,
     processed_total_bytes: int,
     raw_tmp_nc_count: int,
+    processed_root: Path,
+    raw_dir: Path,
     alignment_manifest: Path,
 ) -> str:
     by_event: dict[str, dict[str, dict[str, Any]]] = {}
@@ -341,9 +343,9 @@ def render_markdown_report(
             "",
             "## Storage and temporary-file audit",
             "",
-            f"- Total `data/processed/` footprint: {_format_size(processed_total_bytes)} "
+            f"- Total `{processed_root}/` footprint: {_format_size(processed_total_bytes)} "
             f"({processed_total_bytes:,} bytes).",
-            f"- `.nc` files remaining directly in `data/raw_tmp/`: **{raw_tmp_nc_count}**.",
+            f"- `.nc` files remaining directly in `{raw_dir}/`: **{raw_tmp_nc_count}**.",
             f"- G18 ingestion included in this run: **{'yes' if include_g18 else 'no (existing data audited where present)'}**.",
             "",
             "The machine-readable per-event/satellite counts and missing cadence "
@@ -445,10 +447,16 @@ def main(argv: list[str] | None = None) -> int:
                     sys.executable,
                     "-m",
                     "src.ingestion.goes_downloader",
+                    "--config",
+                    str(args.config),
                     "--event",
                     event_name,
                     "--bucket",
                     str(bucket),
+                    "--processed-root",
+                    str(processed_root),
+                    "--raw-dir",
+                    str(raw_dir),
                 ]
                 print(f"\nRunning: {' '.join(command)}", flush=True)
                 result = subprocess.run(command, cwd=PROJECT_ROOT, check=False)
@@ -473,6 +481,8 @@ def main(argv: list[str] | None = None) -> int:
             include_g18=args.include_g18,
             processed_total_bytes=total_size,
             raw_tmp_nc_count=raw_count,
+            processed_root=processed_root,
+            raw_dir=raw_dir,
             alignment_manifest=alignment_manifest,
         )
         csv_path = exports_dir / "ingestion_audit.csv"

@@ -11,6 +11,10 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 import numpy as np
 import pandas as pd
+import xarray as xr
+from scipy.ndimage import binary_dilation, median_filter
+
+from src.analysis.metrics import compute_outlier_mask
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -29,22 +33,155 @@ def _as_utc(frame: pd.DataFrame, column: str = "time") -> pd.DataFrame:
     return result
 
 
-def _save_roi_synthetic(metrics: pd.DataFrame, output: Path) -> None:
-    rng = np.random.default_rng(42)
-    center = (32, 32)
-    amplitudes = np.arange(3, 11)
-    recovered = []
-    for amplitude in amplitudes:
-        detections = 0
-        for _ in range(20):
-            image = rng.normal(0, 0.55, (64, 64))
-            y, x = rng.integers(8, 56, size=2)
-            image[y, x] += amplitude * 0.55
-            local = image[y, x] - np.median(image[y-1:y+2, x-1:x+2])
-            # The displayed sensitivity curve is the injected signal's nominal
-            # standardized amplitude, not a result inferred from storm data.
-            detections += local > 5 * 0.55
-        recovered.append(detections / 20)
+def _wilson_interval(successes: int, trials: int) -> tuple[float, float]:
+    if trials < 1:
+        return float("nan"), float("nan")
+    z = 1.959963984540054
+    proportion = successes / trials
+    denominator = 1 + z * z / trials
+    center = (proportion + z * z / (2 * trials)) / denominator
+    half_width = z * np.sqrt(
+        proportion * (1 - proportion) / trials + z * z / (4 * trials * trials)
+    ) / denominator
+    return max(0.0, center - half_width), min(1.0, center + half_width)
+
+
+def _measure_empirical_recovery(
+    metrics: pd.DataFrame,
+    processed_root: Path,
+    *,
+    random_state: int = 42,
+    trials_per_scan: int = 24,
+) -> tuple[pd.DataFrame, dict[str, float], tuple[np.ndarray, tuple[int, int], float]]:
+    rng = np.random.default_rng(random_state)
+    amplitudes = np.arange(2, 16, dtype=float)
+    curve_counts = {
+        (band, morphology, amplitude): [0, 0]
+        for band in ("C02", "C13")
+        for morphology in ("single_pixel", "two_by_two")
+        for amplitude in amplitudes
+    }
+    false_positive_rates: dict[str, list[float]] = {"C02": [], "C13": []}
+    representative = None
+
+    baseline = metrics[
+        (metrics["event"] == "baseline") & (metrics["satellite"] == "G16")
+    ]
+    for band in ("C02", "C13"):
+        selected = baseline[baseline["band"] == band]
+        if band == "C02":
+            selected = selected[selected["is_nightside"].fillna(False).astype(bool)]
+        if selected.empty:
+            raise ValueError(f"No baseline G16 {band} scans are available for recovery testing")
+        directory = processed_root / "baseline" / "G16" / band
+        files = {}
+        for path in directory.glob("*.nc"):
+            with xr.open_dataset(path, engine="h5netcdf") as dataset:
+                stamp = pd.Timestamp(np.asarray(dataset["t"].values).reshape(-1)[0])
+            if stamp.tzinfo is None:
+                stamp = stamp.tz_localize("UTC")
+            else:
+                stamp = stamp.tz_convert("UTC")
+            files[stamp] = path
+        if not files:
+            raise FileNotFoundError(f"No baseline scan NetCDF files found in {directory}")
+
+        for row in selected.itertuples(index=False):
+            timestamp = pd.Timestamp(row.time)
+            path = files.get(timestamp)
+            if path is None:
+                raise FileNotFoundError(
+                    f"No baseline {band} scan matches exported time {timestamp} in {directory}"
+                )
+            with xr.open_dataset(path, engine="h5netcdf") as dataset:
+                radiance = np.asarray(dataset["Rad"].values, dtype=np.float32)
+                dqf = np.asarray(dataset["DQF"].values)
+            good = np.isfinite(radiance) & np.isfinite(dqf) & (dqf == 0)
+            mask, mad_sigma = compute_outlier_mask(radiance, dqf)
+            good_count = int(good.sum())
+            if good_count == 0 or not np.isfinite(mad_sigma) or mad_sigma <= 0:
+                continue
+            false_positive_rates[band].append(float(mask.sum() / good_count * 1e6))
+            if representative is None and band == "C13":
+                representative = (radiance, mask, mad_sigma)
+
+            fill_value = float(np.median(radiance[good]))
+            local = median_filter(
+                np.where(good, radiance, fill_value), size=3, mode="nearest"
+            )
+            residual = radiance - local
+            residual_center = float(np.median(residual[good]))
+            standardized = (residual - residual_center) / mad_sigma
+            clear = ~binary_dilation(mask, structure=np.ones((5, 5), dtype=bool))
+
+            single_candidates = np.argwhere(good & clear)
+            block_good = (
+                good[:-1, :-1] & good[1:, :-1]
+                & good[:-1, 1:] & good[1:, 1:]
+            )
+            block_clear = (
+                clear[:-1, :-1] & clear[1:, :-1]
+                & clear[:-1, 1:] & clear[1:, 1:]
+            )
+            block_candidates = np.argwhere(block_good & block_clear)
+            for morphology, candidates in (
+                ("single_pixel", single_candidates),
+                ("two_by_two", block_candidates),
+            ):
+                if candidates.size == 0:
+                    continue
+                chosen = rng.choice(
+                    len(candidates),
+                    size=min(trials_per_scan, len(candidates)),
+                    replace=False,
+                )
+                locations = candidates[chosen]
+                for amplitude in amplitudes:
+                    for y, x in locations:
+                        if morphology == "single_pixel":
+                            recovered = standardized[y, x] + amplitude > 5.0
+                        else:
+                            recovered = bool(np.all(
+                                standardized[y:y + 2, x:x + 2] + amplitude > 5.0
+                            ))
+                        counts = curve_counts[(band, morphology, amplitude)]
+                        counts[0] += int(recovered)
+                        counts[1] += 1
+
+    if representative is None:
+        raise ValueError("No valid baseline G16 C13 scan available for the Figure 1 example")
+    curve_rows = []
+    for (band, morphology, amplitude), (successes, trials) in curve_counts.items():
+        low, high = _wilson_interval(successes, trials)
+        curve_rows.append({
+            "band": band,
+            "morphology": morphology,
+            "amplitude_sigma": amplitude,
+            "recovered_injections": successes,
+            "injection_trials": trials,
+            "detection_efficiency": successes / trials if trials else np.nan,
+            "ci_low": low,
+            "ci_high": high,
+        })
+    rates = {
+        band: float(np.mean(values)) if values else float("nan")
+        for band, values in false_positive_rates.items()
+    }
+    for row in curve_rows:
+        row["baseline_fpr_scan_mean_ppm"] = rates[row["band"]]
+        row["baseline_scans"] = len(false_positive_rates[row["band"]])
+    return pd.DataFrame(curve_rows), rates, representative
+
+
+def _save_roi_synthetic(
+    metrics: pd.DataFrame,
+    processed_root: Path,
+    output: Path,
+    recovery_output: Path,
+) -> None:
+    curve, false_positive_rates, representative = _measure_empirical_recovery(
+        metrics, processed_root
+    )
     bounds = ["roi_lon_min", "roi_lon_max", "roi_lat_min", "roi_lat_max"]
     roi = metrics.dropna(subset=bounds).drop_duplicates(bounds)
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.9), constrained_layout=True)
@@ -58,22 +195,71 @@ def _save_roi_synthetic(metrics: pd.DataFrame, output: Path) -> None:
         axes[0].set_xlim(roi.roi_lon_min.min()-2, roi.roi_lon_max.max()+2)
         axes[0].set_ylim(roi.roi_lat_min.min()-3, roi.roi_lat_max.max()+3)
     axes[0].set(xlabel="Longitude (°)", ylabel="Latitude (°)", title="Pacific study regions")
-    patch = rng.normal(0, 0.55, (64, 64))
-    patch[center] += 8 * 0.55
-    axes[1].imshow(patch, cmap="gray", origin="lower")
-    axes[1].scatter([center[1]], [center[0]], s=150, facecolors="none", edgecolors="#E69F00", lw=2, label="+8σ injection")
+    radiance, _, mad_sigma = representative
+    center_y, center_x = np.array(radiance.shape) // 2
+    y0, x0 = max(0, center_y - 32), max(0, center_x - 32)
+    patch = radiance[y0:y0 + 64, x0:x0 + 64].copy()
+    target_y, target_x = min(32, patch.shape[0] - 2), min(32, patch.shape[1] - 2)
+    patch[target_y:target_y + 2, target_x:target_x + 2] += 8 * mad_sigma
+    finite_patch = patch[np.isfinite(patch)]
+    vmin, vmax = np.percentile(finite_patch, [2, 99.5])
+    axes[1].imshow(patch, cmap="gray", origin="lower", vmin=vmin, vmax=vmax)
+    axes[1].scatter(
+        [target_x + 0.5], [target_y + 0.5], s=150,
+        facecolors="none", edgecolors="#E69F00", lw=2,
+        label="+8σ 2×2 injection",
+    )
     axes[1].grid(False)
-    axes[1].set_title("Synthetic single-pixel injection")
+    axes[1].set_title("Baseline C13 scan + injection")
     axes[1].set_xlabel("Native-grid x pixel")
     axes[1].set_ylabel("Native-grid y pixel")
     axes[1].legend()
-    axes[2].plot(amplitudes, recovered, marker="o")
+    palette = {"C02": "#0072B2", "C13": "#D55E00"}
+    labels = {
+        ("single_pixel", "C02"): "C02 single pixel",
+        ("two_by_two", "C02"): "C02 2×2",
+        ("single_pixel", "C13"): "C13 single pixel",
+        ("two_by_two", "C13"): "C13 2×2",
+    }
+    for (morphology, band), group in curve.groupby(["morphology", "band"], sort=True):
+        axes[2].errorbar(
+            group["amplitude_sigma"],
+            group["detection_efficiency"],
+            yerr=[
+                np.maximum(
+                    0.0, group["detection_efficiency"] - group["ci_low"]
+                ),
+                np.maximum(
+                    0.0, group["ci_high"] - group["detection_efficiency"]
+                ),
+            ],
+            marker="o",
+            markersize=3,
+            linewidth=1.2,
+            capsize=2,
+            color=palette[band],
+            linestyle="-" if morphology == "single_pixel" else "--",
+            label=labels[(morphology, band)],
+        )
     axes[2].set(
-        xlabel="Injected amplitude (σ)",
-        ylabel="Fraction above 5σ",
-        title="20 trials per amplitude",
+        xlabel="Injected amplitude (scan MAD σ)",
+        ylabel="Recovered injections",
+        title="Empirical recovery (95% Wilson CI)",
         ylim=(-0.05, 1.05),
     )
+    axes[2].legend(fontsize=7, loc="lower right")
+    axes[2].text(
+        0.02, 0.98,
+        "Baseline detections/scan (ppm)\n"
+        f"C02: {false_positive_rates['C02']:.1f}   "
+        f"C13: {false_positive_rates['C13']:.1f}",
+        transform=axes[2].transAxes,
+        va="top",
+        fontsize=7,
+        bbox={"facecolor": "white", "alpha": 0.8, "edgecolor": "none"},
+    )
+    recovery_output.parent.mkdir(parents=True, exist_ok=True)
+    curve.to_csv(recovery_output, index=False, na_rep="")
     fig.savefig(output / "figure_1_method_and_injection.png")
     plt.close(fig)
 
@@ -183,6 +369,7 @@ def make_figures(
     output_dir: str | Path = "figures",
     *,
     flux_path: str | Path = PROJECT_ROOT / "data" / "swpc" / "goes16_swpc_flux.parquet",
+    processed_root: str | Path = PROJECT_ROOT / "data" / "processed",
 ) -> list[Path]:
     """Generate the four project figures using exported metrics and SWPC data."""
     exports = Path(exports_dir)
@@ -200,12 +387,17 @@ def make_figures(
     flux_source = Path(flux_path)
     if not flux_source.is_absolute():
         flux_source = PROJECT_ROOT / flux_source
+    processed = Path(processed_root)
+    if not processed.is_absolute():
+        processed = PROJECT_ROOT / processed
     flux = _read_table(flux_source)
     metrics = _as_utc(metrics)
     plt.style.use(STYLE_PATH)
     plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False,
                          "xtick.minor.visible": False, "ytick.minor.visible": False})
-    _save_roi_synthetic(metrics, output)
+    _save_roi_synthetic(
+        metrics, processed, output, exports / "empirical_spike_recovery.csv"
+    )
     _save_event_timeseries(metrics, flux, output)
     _save_event_comparison(metrics, stats, output)
     _save_cross_validation(metrics, stats, output)
@@ -220,9 +412,15 @@ def main(argv: list[str] | None = None) -> int:
         "--flux", type=Path,
         default=PROJECT_ROOT / "data" / "swpc" / "goes16_swpc_flux.parquet",
     )
+    parser.add_argument(
+        "--processed-root", type=Path, default=PROJECT_ROOT / "data" / "processed"
+    )
     args = parser.parse_args(argv)
     try:
-        figures = make_figures(args.exports_dir, args.output_dir, flux_path=args.flux)
+        figures = make_figures(
+            args.exports_dir, args.output_dir,
+            flux_path=args.flux, processed_root=args.processed_root,
+        )
     except (OSError, ValueError, KeyError) as exc:
         parser.error(str(exc))
     print(f"Generated {len(figures)} figures:")

@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 import yaml
-from scipy.ndimage import median_filter
+from scipy.ndimage import label, median_filter
 
 from src.ingestion.crossval_loader import solar_zenith_angle
 
@@ -23,10 +23,48 @@ METRIC_FIELDS = (
     "n_valid_on_disk", "n_good_dqf0", "dqf_nonzero_frac",
     "dqf_1_frac", "dqf_2_frac", "dqf_3_frac", "dqf_4_frac",
     "rad_std", "bg_noise_mad", "outlier_count_5sig", "outlier_rate_ppm",
+    "dqf0_fraction", "mad_sigma", "outlier_count",
+    "single_pixel_count", "single_pixel_rate_ppm",
+    "multi_pixel_streak_count", "multi_pixel_streak_rate_ppm",
+    "max_component_size",
     "roi_lat_min", "roi_lat_max", "roi_lon_min", "roi_lon_max",
     "projection_longitude_deg", "roi_center_solar_zenith_deg",
     "roi_center_view_zenith_deg",
 )
+
+
+def compute_outlier_mask(
+    rad_2d: np.ndarray,
+    dqf_2d: np.ndarray,
+    sigma_thresh: float = 5.0,
+    filter_size: int = 3,
+) -> tuple[np.ndarray, float]:
+    """Return positive local-median outliers on valid DQF-0 pixels and MAD scale."""
+    rad = np.asarray(rad_2d)
+    dqf = np.asarray(dqf_2d)
+    if rad.ndim != 2 or dqf.shape != rad.shape:
+        raise ValueError("Rad and DQF must be same-shape 2-D arrays")
+    if filter_size < 1 or filter_size % 2 == 0:
+        raise ValueError("filter_size must be a positive odd integer")
+    if sigma_thresh <= 0:
+        raise ValueError("sigma_thresh must be positive")
+
+    good = np.isfinite(rad) & np.isfinite(dqf) & (dqf == 0)
+    if int(good.sum()) < 25:
+        return np.zeros(rad.shape, dtype=bool), float("nan")
+
+    fill_value = float(np.median(rad[good]))
+    filtered_input = np.where(good, rad, fill_value)
+    local_median = median_filter(filtered_input, size=filter_size, mode="nearest")
+    residual = (rad - local_median)[good]
+    residual_median = float(np.median(residual))
+    mad_sigma = float(1.4826 * np.median(np.abs(residual - residual_median)))
+    if not np.isfinite(mad_sigma) or mad_sigma == 0:
+        return np.zeros(rad.shape, dtype=bool), mad_sigma
+
+    residual_2d = rad - local_median
+    outliers = good & ((residual_2d - residual_median) > sigma_thresh * mad_sigma)
+    return outliers, mad_sigma
 
 
 def compute_scan_metrics(
@@ -54,6 +92,10 @@ def compute_scan_metrics(
             **{f"dqf_{code}_frac": np.nan for code in (1, 2, 3, 4)},
             "rad_std": np.nan, "bg_noise_mad": np.nan,
             "outlier_count_5sig": 0, "outlier_rate_ppm": np.nan,
+            "dqf0_fraction": np.nan, "mad_sigma": np.nan, "outlier_count": 0,
+            "single_pixel_count": 0, "single_pixel_rate_ppm": np.nan,
+            "multi_pixel_streak_count": 0,
+            "multi_pixel_streak_rate_ppm": np.nan, "max_component_size": 0,
         }
 
     dqf_valid = dqf[on_disk]
@@ -71,24 +113,37 @@ def compute_scan_metrics(
             "rad_std": float(np.std(rad[good])) if n_good else np.nan,
             "bg_noise_mad": np.nan, "outlier_count_5sig": 0,
             "outlier_rate_ppm": np.nan,
+            "dqf0_fraction": float(n_good / n_valid),
+            "mad_sigma": np.nan, "outlier_count": 0,
+            "single_pixel_count": 0, "single_pixel_rate_ppm": np.nan,
+            "multi_pixel_streak_count": 0,
+            "multi_pixel_streak_rate_ppm": np.nan, "max_component_size": 0,
         }
 
-    fill_value = float(np.median(rad[good]))
-    filtered_input = np.where(good, rad, fill_value)
-    local_median = median_filter(filtered_input, size=filter_size, mode="nearest")
-    residual = (rad - local_median)[good]
-    residual_median = float(np.median(residual))
-    mad_sigma = float(1.4826 * np.median(np.abs(residual - residual_median)))
-    count = (
-        0 if not np.isfinite(mad_sigma) or mad_sigma == 0
-        else int(np.count_nonzero(residual - residual_median > sigma_thresh * mad_sigma))
+    outlier_mask, mad_sigma = compute_outlier_mask(
+        rad, dqf, sigma_thresh=sigma_thresh, filter_size=filter_size
     )
+    component_labels, component_count = label(
+        outlier_mask, structure=np.ones((3, 3), dtype=np.uint8)
+    )
+    component_sizes = np.bincount(component_labels.ravel())[1:]
+    single_pixel_count = int(np.count_nonzero(component_sizes == 1))
+    multi_pixel_streak_count = int(np.count_nonzero(component_sizes >= 2))
+    max_component_size = int(component_sizes.max()) if component_count else 0
+    count = int(outlier_mask.sum())
     return {
         "n_valid_on_disk": n_valid, "n_good_dqf0": n_good,
         "dqf_nonzero_frac": dqf_nonzero_frac, **dqf_fractions,
         "rad_std": float(np.std(rad[good])),
         "bg_noise_mad": mad_sigma, "outlier_count_5sig": count,
         "outlier_rate_ppm": float(count / n_good * 1e6),
+        "dqf0_fraction": float(n_good / n_valid),
+        "mad_sigma": mad_sigma, "outlier_count": count,
+        "single_pixel_count": single_pixel_count,
+        "single_pixel_rate_ppm": float(single_pixel_count / n_good * 1e6),
+        "multi_pixel_streak_count": multi_pixel_streak_count,
+        "multi_pixel_streak_rate_ppm": float(multi_pixel_streak_count / n_good * 1e6),
+        "max_component_size": max_component_size,
     }
 
 

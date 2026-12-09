@@ -224,6 +224,138 @@ def extract_integral_protons(ds_p: xr.Dataset, verbose: bool = False) -> pd.Data
     })
 
 
+def validate_official_integral_flux(
+    flux_path: str | Path,
+    archive_dir: str | Path,
+    output_path: str | Path,
+) -> pd.DataFrame:
+    """Compare reconstructed >10 MeV estimates with NOAA's measured >500 MeV channel."""
+    flux_file = Path(flux_path)
+    if not flux_file.is_file():
+        raise FileNotFoundError(f"Reconstructed SWPC flux export not found: {flux_file}")
+    files = sorted(Path(archive_dir).glob("sci_sgps-l2-avg1m_g16_d*_v*.nc"))
+    if not files:
+        raise FileNotFoundError(f"No cached GOES-16 SGPS NetCDF files in {archive_dir}")
+
+    daily: list[pd.DataFrame] = []
+    channel_names: set[str] = set()
+    for path in files:
+        with xr.open_dataset(path, engine="h5netcdf") as dataset:
+            if "AvgIntProtonFlux" not in dataset or "time" not in dataset:
+                raise ValueError(f"{path} lacks AvgIntProtonFlux or time")
+            official = dataset["AvgIntProtonFlux"]
+            if "time" not in official.dims:
+                raise ValueError(f"{path}: AvgIntProtonFlux has no time dimension")
+            long_name = str(official.attrs.get("long_name", "")).strip()
+            threshold = re.search(r">\s*([\d.]+)\s*MeV", long_name, re.IGNORECASE)
+            if threshold is None:
+                raise ValueError(
+                    f"{path}: cannot determine official integral channel from {long_name!r}"
+                )
+            channel_names.add(long_name)
+            raw = clean_flux(official.transpose(
+                "time", *(dim for dim in official.dims if dim != "time")
+            ).values)
+            if raw.ndim == 1:
+                values = raw
+            else:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", category=RuntimeWarning)
+                    values = np.nanmean(raw, axis=tuple(range(1, raw.ndim)))
+            daily.append(pd.DataFrame({
+                "time": pd.to_datetime(dataset["time"].values, utc=True),
+                "official_integral_flux_pfu": values,
+                "archive_file": path.name,
+            }))
+    if len(channel_names) != 1:
+        raise ValueError(f"SGPS files contain inconsistent integral channels: {channel_names}")
+    official_name = next(iter(channel_names))
+    threshold_mev = float(re.search(
+        r">\s*([\d.]+)\s*MeV", official_name, re.IGNORECASE
+    ).group(1))
+
+    reconstructed = pd.read_parquet(flux_file)
+    required = {"time", "proton_gt10"}
+    if missing := required - set(reconstructed.columns):
+        raise ValueError(f"Flux export missing columns: {', '.join(sorted(missing))}")
+    reconstructed = reconstructed[["time", "proton_gt10"]].copy()
+    reconstructed["time"] = pd.to_datetime(
+        reconstructed["time"], utc=True
+    ).astype("datetime64[ns, UTC]")
+    reconstructed["proton_gt10"] = pd.to_numeric(
+        reconstructed["proton_gt10"], errors="coerce"
+    )
+    official = pd.concat(daily, ignore_index=True).sort_values("time")
+    official["time"] = pd.to_datetime(
+        official["time"], utc=True
+    ).astype("datetime64[ns, UTC]")
+    matched = pd.merge_asof(
+        official.sort_values("time"),
+        reconstructed.sort_values("time"),
+        on="time",
+        direction="nearest",
+        tolerance=pd.Timedelta("1min"),
+    )
+    matched["source_day_utc"] = matched["time"].dt.strftime("%Y-%m-%d")
+
+    def summarize(scope: str, rows: pd.DataFrame) -> dict[str, Any]:
+        valid = (
+            np.isfinite(rows["proton_gt10"].to_numpy(float))
+            & np.isfinite(rows["official_integral_flux_pfu"].to_numpy(float))
+        )
+        paired = rows.loc[valid]
+        reconstructed_values = paired["proton_gt10"].to_numpy(float)
+        official_values = paired["official_integral_flux_pfu"].to_numpy(float)
+        correlation = (
+            float(np.corrcoef(reconstructed_values, official_values)[0, 1])
+            if len(paired) >= 2
+            and np.std(reconstructed_values) > 0
+            and np.std(official_values) > 0
+            else np.nan
+        )
+        ratios = np.divide(
+            reconstructed_values,
+            official_values,
+            out=np.full_like(reconstructed_values, np.nan),
+            where=official_values > 0,
+        )
+        return {
+            "scope": scope,
+            "official_channel": official_name,
+            "official_threshold_mev": threshold_mev,
+            "n_matched_minutes": len(paired),
+            "pearson_r": correlation,
+            "median_reconstructed_gt10_pfu": (
+                float(np.median(reconstructed_values)) if len(paired) else np.nan
+            ),
+            "median_official_gt500_pfu": (
+                float(np.median(official_values)) if len(paired) else np.nan
+            ),
+            "median_absolute_difference_pfu": (
+                float(np.median(np.abs(reconstructed_values - official_values)))
+                if len(paired) else np.nan
+            ),
+            "median_gt10_to_official_ratio": (
+                float(np.nanmedian(ratios)) if np.isfinite(ratios).any() else np.nan
+            ),
+            "fraction_gt10_at_least_official": (
+                float(np.mean(reconstructed_values >= official_values))
+                if len(paired) else np.nan
+            ),
+        }
+
+    summaries = [summarize("all", matched)]
+    summaries.extend(
+        summarize(day, group)
+        for day, group in matched.groupby("source_day_utc", sort=True)
+    )
+    result = pd.DataFrame(summaries)
+    destination = Path(output_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    result.to_csv(destination, index=False, na_rep="")
+    return result
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Fetch GOES-16 XRS X-ray and SGPS integral proton fluxes for configured dates."
@@ -244,6 +376,16 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         help="Output directory for NetCDF cache and Parquet export (overrides paths.swpc)",
     )
+    parser.add_argument(
+        "--validate-existing",
+        action="store_true",
+        help="Compare the existing reconstruction with cached official AvgIntProtonFlux NetCDFs, without downloading",
+    )
+    parser.add_argument(
+        "--validation-output",
+        type=Path,
+        default=PROJECT_ROOT / "data" / "exports" / "swpc_integral_validation.csv",
+    )
     args = parser.parse_args(argv)
 
     config: dict[str, Any] = {}
@@ -261,6 +403,19 @@ def main(argv: list[str] | None = None) -> None:
 
     out_dir = args.out_dir or (PROJECT_ROOT / config.get("paths", {}).get("swpc", OUT_DIR))
     out_dir.mkdir(parents=True, exist_ok=True)
+    if args.validate_existing:
+        validation = validate_official_integral_flux(
+            out_dir / "goes16_swpc_flux.parquet",
+            out_dir,
+            args.validation_output,
+        )
+        overall = validation.iloc[0]
+        print(
+            f"Compared {int(overall.n_matched_minutes)} minutes against "
+            f"{overall.official_channel}; Pearson r={overall.pearson_r:.4f}; "
+            f"wrote {args.validation_output}"
+        )
+        return
     print(f"Fetching SWPC XRS & SGPS archives for {len(target_dates)} UTC day(s): {', '.join(target_dates)}")
 
     records = []

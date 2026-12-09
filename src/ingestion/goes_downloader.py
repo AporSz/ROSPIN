@@ -18,6 +18,7 @@ import xarray as xr
 import yaml
 from botocore import UNSIGNED
 from botocore.config import Config
+from pyproj import CRS, Transformer
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -202,21 +203,17 @@ def _lat_lon_to_scan_angles(
     height = float(projection["perspective_point_height"])
     semi_major = float(projection["semi_major_axis"])
     semi_minor = float(projection["semi_minor_axis"])
-    lon_origin = np.deg2rad(float(projection["longitude_of_projection_origin"]))
-    lat = np.deg2rad(latitudes)
-    lon_delta = np.deg2rad(longitudes) - lon_origin
-
-    eccentricity_squared = 1.0 - (semi_minor**2 / semi_major**2)
-    geocentric_lat = np.arctan((semi_minor**2 / semi_major**2) * np.tan(lat))
-    radius = semi_minor / np.sqrt(
-        1.0 - eccentricity_squared * np.cos(geocentric_lat) ** 2
+    geos_crs = CRS.from_proj4(
+        f"+proj=geos +h={height} "
+        f"+lon_0={float(projection['longitude_of_projection_origin'])} "
+        f"+sweep={projection.get('sweep_angle_axis', 'x')} "
+        f"+a={semi_major} +b={semi_minor} +units=m +no_defs"
     )
-    r1 = height - radius * np.cos(geocentric_lat) * np.cos(lon_delta)
-    r2 = -radius * np.cos(geocentric_lat) * np.sin(lon_delta)
-    r3 = radius * np.sin(geocentric_lat)
-    x = np.arctan2(-r2, r1)
-    y = np.arctan2(r3, np.sqrt(r1**2 + r2**2))
-    return y, x
+    transformer = Transformer.from_crs(
+        CRS.from_epsg(4326), geos_crs, always_xy=True
+    )
+    x_m, y_m = transformer.transform(longitudes, latitudes)
+    return np.asarray(y_m) / height, np.asarray(x_m) / height
 
 
 def roi_fixed_grid_bounds(
@@ -402,6 +399,13 @@ def output_path_for_scan(
     )
 
 
+def _display_path(path: Path) -> Path:
+    try:
+        return path.relative_to(PROJECT_ROOT)
+    except ValueError:
+        return path
+
+
 def missing_cadences(
     scans: list[Scan], start: datetime, end: datetime
 ) -> list[datetime]:
@@ -496,12 +500,12 @@ def run_event(
                 band_counts.skipped += 1
                 print(
                     f"  [{index}/{len(selected)}] cached: "
-                    f"{destination.relative_to(PROJECT_ROOT)}"
+                    f"{_display_path(destination)}"
                 )
                 continue
             print(
                 f"  [{index}/{len(selected)}] {scan.start.isoformat()} "
-                f"{Path(scan.key).name}"
+                f"{Path(scan.key).name} -> {_display_path(destination)}"
             )
             download_crop_and_cleanup(
                 bucket,
@@ -555,11 +559,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Download and crop GOES ABI L1b scans for a configured event."
     )
+    parser.add_argument("--config", type=Path, default=CONFIG_PATH)
     parser.add_argument("--event", required=True, help="Event key from config/config.yaml")
     parser.add_argument(
         "--bucket",
         help="Public NOAA GOES bucket (defaults to the first configured bucket)",
     )
+    parser.add_argument("--processed-root", type=Path)
+    parser.add_argument("--raw-dir", type=Path)
     parser.add_argument(
         "--max-scans",
         type=int,
@@ -567,7 +574,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        config = load_config()
+        config = load_config(args.config)
+        paths = config.setdefault("paths", {})
+        if not isinstance(paths, dict):
+            raise ValueError("paths must be a mapping")
+        if args.processed_root is not None:
+            paths["processed"] = str(args.processed_root)
+        if args.raw_dir is not None:
+            paths["raw_tmp"] = str(args.raw_dir)
         goes = config.get("goes", {})
         configured_buckets = goes.get("buckets")
         if not isinstance(configured_buckets, list) or not configured_buckets:

@@ -7,6 +7,7 @@ from src.ingestion.fetch_swpc_flux import (
     clean_flux,
     dates_from_config,
     extract_integral_protons,
+    validate_official_integral_flux,
 )
 
 
@@ -138,3 +139,42 @@ def test_extract_integral_protons_kev_and_telescope_averaging():
     assert np.isnan(df.loc[2, "proton_gt10"])
     assert np.isnan(df.loc[2, "proton_gt50"])
     assert np.isnan(df.loc[2, "proton_gt100"])
+
+
+def test_official_integral_validation_records_actual_channel_metadata(tmp_path):
+    archive = tmp_path / "swpc"
+    archive.mkdir()
+    times = pd.date_range("2024-05-01", periods=3, freq="1min")
+    xr.Dataset(
+        {
+            "AvgIntProtonFlux": (
+                ("time", "sensor_units"),
+                np.array([[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]]),
+                {
+                    "long_name": "Time-averaged proton fluxes in the P11 >500 MeV integral channel",
+                    "units": "protons/(cm^2 sr s)",
+                },
+            )
+        },
+        coords={"time": times},
+    ).to_netcdf(
+        archive / "sci_sgps-l2-avg1m_g16_d20240501_v3-0-2.nc",
+        engine="h5netcdf",
+    )
+    reconstructed_path = archive / "goes16_swpc_flux.parquet"
+    pd.DataFrame({
+        "time": times,
+        "proton_gt10": [10.0, 20.0, 30.0],
+    }).to_parquet(reconstructed_path, index=False)
+    output = tmp_path / "validation.csv"
+
+    summary = validate_official_integral_flux(
+        reconstructed_path, archive, output
+    )
+
+    overall = summary.iloc[0]
+    assert overall["official_threshold_mev"] == 500.0
+    assert overall["n_matched_minutes"] == 3
+    assert overall["pearson_r"] == pytest.approx(1.0)
+    assert overall["fraction_gt10_at_least_official"] == 1.0
+    assert output.is_file()

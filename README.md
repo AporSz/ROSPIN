@@ -85,7 +85,8 @@ rather than silently treated as matching the current configuration.
 
 ## Verify the December 6 paper from a clean checkout
 
-Git includes 1,726 scan metrics, 48 statistics rows and four PNG figures.
+The current exports contain 2,878 scan metrics, 80 statistics rows and five
+PNG figures.
 The first command checks the published means, intervals and lag table offline.
 The remaining commands retrieve the ten NOAA archive days, check the peaks
 and recompute the statistics in a temporary directory. The final command
@@ -105,37 +106,35 @@ pipeline. It cannot validate the physical interpretation of a proton estimate.
 
 ## Fresh acquisition and analysis
 
-Git excludes processed NetCDF and Parquet files. To reproduce the original
-image processing exactly, obtain the historical crops. Re-downloading event_1 with the current config
-will crop it to `[-5, 5] × [-110, -100]`, whereas the snapshot's event_1
-G16/G18 scans were historically cropped to `[-5, 5] × [-95, -85]`.
-The generated metrics and ingestion audit preserve and flag that provenance
-difference; the source data have not been re-cropped.
+Git excludes processed NetCDF and Parquet files. The canonical `data/processed`
+symlink points to `/mnt/drive2/rospin/processed`, which contains the promoted
+projection-corrected dataset (2,878 scans). A fresh checkout must have the
+external volume mounted and the dataset staged at that path, or download the
+configured event windows into `data/processed` before analysis. All ten
+event/band summaries have full shared geographic support in the configured
+`[-5, 5] × [-110, -100]` ROI. The per-scan spatial Jaccard means range from
+0.426762 to 0.549567, while coincident-cell fractions range from 0.620506 to
+0.959893. These overlaps do not establish that the detections are independent
+particle hits; common surface structure and clouds remain possible causes.
 
-For a fresh acquisition, first download configured G16 events and event_1 G18;
-then regenerate analysis outputs. `run_batch_audit.py` performs G16 ingestion
-as well as writing the audit, so it is run once before analysis and once at the
-end to refresh the final audit:
+The commands below regenerate exports from canonical storage:
 
 ```bash
-# Acquire configured G16 windows (event_3 C13 has two NOAA-unavailable scans).
-python scripts/run_batch_audit.py
-python -m src.ingestion.goes_downloader --event event_1 --bucket noaa-goes18
-
-# Fetch GOES-16 XRS/SGPS archives for configured UTC dates.
-python -m src.ingestion.fetch_swpc_flux
-
-# Process 2-D scalar-t scans and export CSV/Parquet per-scan metrics.
+# Align both satellites and export per-scan metrics.
+python -m src.ingestion.align_goes_crossval --all-events
 python -m src.analysis.metrics
 
 # Join metrics to SWPC flux and calculate lag/bootstrap/permutation summaries.
 python -m src.analysis.stats
 
-# Generate the four publication figures.
+# Generate publication figures and empirical injection recovery.
 python -m src.visualization.make_figures
 
-# Refresh the final configured-event ingestion and ROI audit.
-python scripts/run_batch_audit.py
+# Compare reconstructed flux with NOAA's cached official SGPS integral channel.
+python -m src.ingestion.fetch_swpc_flux --validate-existing
+
+# Refresh ingestion/storage audit.
+python scripts/run_batch_audit.py --include-g18
 ```
 
 The generated outputs are
@@ -143,36 +142,61 @@ The generated outputs are
 `data/exports/all_events_metrics.parquet`,
 [`data/exports/stats_summary.csv`](data/exports/stats_summary.csv),
 [`data/exports/ingestion_audit.csv`](data/exports/ingestion_audit.csv), and
+[`data/exports/empirical_spike_recovery.csv`](data/exports/empirical_spike_recovery.csv),
+[`data/exports/swpc_integral_validation.csv`](data/exports/swpc_integral_validation.csv), and
 the following generated figures:
 
 - [`figures/figure_1_method_and_injection.png`](figures/figure_1_method_and_injection.png)
 - [`figures/figure_2_event1_timeseries.png`](figures/figure_2_event1_timeseries.png)
 - [`figures/figure_3_event_comparison.png`](figures/figure_3_event_comparison.png)
 - [`figures/figure_4_cross_validation_and_lags.png`](figures/figure_4_cross_validation_and_lags.png)
+- [`figures/figure_5_detector_snow_stamp.png`](figures/figure_5_detector_snow_stamp.png)
 
-The current scan coverage is:
+Figure 1 is an empirical recovery curve from 72 baseline G16 C02 nightside
+scans and 144 C13 scans. At +5σ, one-pixel/2×2 recovery is 42.19%/0.12% for
+C02 and 30.61%/0.90% for C13; at +8σ it is 100%/100% and 94.99%/87.30%.
+Baseline candidate-outlier rates are 220.50 ppm (C02) and 60,474.32 ppm
+(C13), not ground-truth false-positive rates. Full trial counts and intervals
+are in `data/exports/empirical_spike_recovery.csv`.
+
+Current scan counts are:
 
 | Event | G16 C02 / C13 | G18 C02 / C13 |
 | :--- | :---: | :---: |
-| `baseline` | 144 / 144 | — |
-| `control_flare` | 144 / 144 | — |
+| `baseline` | 144 / 144 | 144 / 144 |
+| `control_flare` | 144 / 144 | 144 / 144 |
 | `event_1` | 144 / 144 | 144 / 144 |
-| `event_2` | 144 / 144 | — |
-| `event_3` | 144 / 142 | — |
+| `event_2` | 144 / 144 | 144 / 144 |
+| `event_3` | 144 / 142 | 144 / 144 |
 
-The event_3 C13 scans at `2024-06-08T05:10Z` and `09:10Z` were absent from the
-NOAA archive on retry. GOES-18 was ingested only for event_1. The 48-row stats
-export searches -180 to +180 minutes, uses 500 block-bootstrap resamples
-(block size 6) and 500 circular shifts (seed 42), and reports group-mean
-outlier-rate intervals rather than event-minus-control intervals. The circular-shift p-values and pair counts refer to zero lag. The smallest
-p-value (0.041916) does not pass a 48-test Bonferroni correction. The lag
-search is descriptive. Row offsets cross gaps in Event 2 C02 and Event 3 C13.
-See the [methods](docs/methods.md) and [speaker guide](docs/deck_storyboard.md).
+The `event_3` G16 C13 scans at `2024-06-08T05:10Z` and `09:10Z` were absent
+from the NOAA archive on retry. The 80-row stats export searches -180 to +180
+minutes, uses 500 block-bootstrap resamples (block size 6) and 500 circular
+shifts (seed 42), and reports group-mean outlier-rate intervals rather than
+event-minus-control intervals. Circular-shift p-values and pair counts refer
+to zero lag; the smallest p-value is 0.035928, above the 80-test Bonferroni
+threshold (0.000625). Twenty-six selected lag peaks reach a search boundary,
+and the lag search is descriptive. Benjamini-Hochberg `fdr_q_value` values
+adjusted across all 80 zero-lag tests have a minimum of 0.545576; none is below
+0.05. Row offsets cross gaps in Event 2 C02 and Event 3 C13.
+
+The corrected spatial comparison has complete shared ROI support for all
+matched scans. Mean scan-level spike-rate correlations range from 0.873113 to
+0.998646, but geographic outlier masks also overlap substantially (mean
+Jaccard 0.426762–0.549567). This does not show that simultaneous detections
+are independent focal-plane hits or distinguish them from shared cloud/surface
+features. The official `AvgIntProtonFlux` field is NOAA's P11 `>500 MeV` channel, not a
+direct `>=10 MeV` channel. The validation export compares it with reconstructed
+`proton_gt10` as a broad consistency check, not as like-for-like validation.
+Across the cached records the Pearson correlation is -0.0377 and reconstructed
+`>10 MeV` is at least the measured `>500 MeV` value for all matched minutes;
+this inequality is expected from the integration range and does not establish
+accuracy. See the [paper](docs/paper_draft.md) and [methods](docs/methods.md).
 
 The proton thresholds are reconstructed estimates from SGPS differential
 channels using sensor-specific energy bounds and the measured `>500 MeV`
 channel; they are not direct NOAA `>10`, `>50`, or `>100 MeV` integral
-measurements. For the complete generated peak table, intervals, and all 48 lag
+measurements. For the complete generated peak table, intervals, and all 80 lag
 results, see [`docs/paper_draft.md`](docs/paper_draft.md).
 
 ## EUMETSAT MSG/SEVIRI diagnostic

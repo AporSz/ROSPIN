@@ -3,11 +3,13 @@
 from datetime import datetime, timezone
 
 import numpy as np
+from pyproj import CRS, Transformer
 
 from src.ingestion.eumetsat_client import load_credentials
 from src.ingestion.align_goes_crossval import build_alignment_rows
 from src.ingestion.goes_downloader import (
     _lat_lon_to_scan_angles,
+    _display_path,
     roi_fixed_grid_bounds,
     scan_start_time,
 )
@@ -52,6 +54,37 @@ def test_fixed_grid_projection_and_roi_bounds():
     assert y_min < 0.0 < y_max
     assert x_min < x_max < 0.0
     assert np.isclose(y_min, -y_max, rtol=0.01)
+
+
+def test_fixed_grid_projection_matches_geostationary_crs():
+    projection = {
+        "perspective_point_height": 35_786_023.0,
+        "semi_major_axis": 6_378_137.0,
+        "semi_minor_axis": 6_356_752.31414,
+        "longitude_of_projection_origin": -75.0,
+    }
+    latitudes = np.array([0.0, 5.0, -5.0])
+    longitudes = np.array([-110.0, -100.0, -105.0])
+    y, x = _lat_lon_to_scan_angles(latitudes, longitudes, projection)
+
+    geos = CRS.from_proj4(
+        f"+proj=geos +h={projection['perspective_point_height']} "
+        f"+lon_0={projection['longitude_of_projection_origin']} +sweep=x "
+        f"+a={projection['semi_major_axis']} +b={projection['semi_minor_axis']} "
+        "+units=m +no_defs"
+    )
+    transformer = Transformer.from_crs(
+        CRS.from_epsg(4326), geos, always_xy=True
+    )
+    x_m, y_m = transformer.transform(longitudes, latitudes)
+    height = projection["perspective_point_height"]
+
+    assert np.allclose(x, np.asarray(x_m) / height, atol=1e-10)
+    assert np.allclose(y, np.asarray(y_m) / height, atol=1e-10)
+
+
+def test_downloader_display_path_accepts_external_processed_root(tmp_path):
+    assert _display_path(tmp_path) == tmp_path
 
 
 def test_load_credentials_prefers_dotenv_oauth_pair_and_overrides_environment(

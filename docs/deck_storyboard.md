@@ -9,8 +9,8 @@
 ## 1. Narrative Arc (*Problem $\to$ Method $\to$ Result $\to$ So-What*)
 
 1. **Problem (Operational Blind Spot at $L \approx 6.6$):** Intense Solar Proton Events (SPEs) blind raw coronagraphs with "detector snow," yet operational geostationary imagers (GOES-16/18 ABI) run continuously in the same radiation belt feeding automated cloud-mask, SST, and NWP pipelines. Do penetrating $>30\text{â€“}50\text{ MeV}$ protons leak unflagged single-pixel transients into calibrated Level-1b (`DQF == 0`) imagery?
-2. **Method (Physics-First Dark-Target Experiment):** NOAA masks off-disk space pixels (`_FillValue = 4095`, `DQF = -1`), so we monitor a landmass-free $10^\circ \times 10^\circ$ equatorial Pacific ROI (`[-5Â°, 5Â°] Ã— [-110Â°, -100Â°]`) observed symmetrically by GOES-16 ($75.2^\circ\text{W}$) and GOES-18 ($137.0^\circ\text{W}$, $\theta_v \approx 34^\circ$, $\sec\theta_v \approx 1.21$, `07:00 UTC` local midnight). We apply a native-grid `DQF == 0` $3\times 3$ local-median $>5\hat{\sigma}_{\text{MAD}}$ spike + streak detector across 5 windows (3 SPEs, a non-SPE `X4.5` negative-control flare, and a quiet baseline).
-3. **Result (Visual Proof + Autocorrelation-Safe Inference):** Visually inspect real nightside `C02` detector snow stamps (`figure_5_detector_snow_stamp.png`), compare all 5 windows with moving-block bootstrap 95% CIs (`figure_3`), and test G16 vs. G18 temporal coincidence vs. spatial independence alongside circular-shift permutation and Benjaminiâ€“Hochberg FDR q-values (`figure_4`).
+2. **Method (Physics-First Dark-Target Experiment):** NOAA masks off-disk space pixels (`_FillValue = 4095`, `DQF = -1`), so we configure a landmass-free $10^\circ \times 10^\circ$ equatorial Pacific ROI (`[-5Â°, 5Â°] Ã— [-110Â°, -100Â°]`) for GOES-16 and GOES-18 across 5 windows. We apply a native-grid `DQF == 0` $3\times 3$ local-median $>5\hat{\sigma}_{\text{MAD}}$ spike + streak detector. Projection-corrected re-ingestion gives all matched scans shared geographic support in the locked ROI.
+3. **Result (Descriptive Statistics + Spatial Caveat):** Visually inspect real nightside `C02` scans (`figure_5_detector_snow_stamp.png`), compare all 5 windows with moving-block bootstrap 95% CIs (`figure_3`), and report temporal associations from circular-shift tests (`figure_4`). Mean temporal rate correlations are 0.873–0.999, but geographic outlier masks overlap substantially (mean Jaccard 0.427–0.550); neither result identifies particle strikes or establishes spatial independence.
 4. **So-What (Zero-Hardware "Secondary Dosimeter"):** A millisecond-latency real-time statistical filter lets NOAA/NESDIS and EUMETSAT simultaneously monitor focal-plane radiation hits and shield Level-2 cloud masks and nighttime SST retrievals during severe SPEs.
 
 ---
@@ -22,12 +22,12 @@
 | **1** | **Dr. Equator: Detecting Energetic-Proton "Snow" in Geostationary Weather Imagers** | `figure_5_detector_snow_stamp.png` (preview) + G16/G18 Pacific geometry | **Lucian** | `1.5 min` |
 | **2** | **Operational Problem & Physics Hypothesis: Why Protons Penetrate ABI Shielding While X-Ray Flares Do Not** | Shielding stopping-power schematic ($2\text{â€“}4\text{ mm}$ Al-eq, $\gtrsim 30\text{â€“}50\text{ MeV}$) | **Lucian** | `1.5 min` |
 | **3** | **Open-Ocean Dark-Target Methodology: DQF Partitioning, $3\times 3$ MAD Spikes & Streak Morphology** | 4-stage pipeline diagram (`SZA > 90Â°` nightside gate + `>5Ïƒ_MAD`) | **Claudiu** | `1.5 min` |
-| **4** | **Multi-Event Solar Cycle 25 Dataset & Trigger C Dual-Satellite Architecture** | 5-window empirical matrix + symmetric G16/G18 `[-5Â°, 5Â°] Ã— [-110Â°, -100Â°]` map | **Apor** | `1.5 min` |
+| **4** | **Five-Window Dual-Satellite Dataset & Geographic-Coverage Audit** | 5-window empirical matrix + shared ROI and outlier-mask overlap | **Apor** | `1.5 min` |
 | **5** | **Empirical Detection Sensitivity & Synthetic Spike Recovery** | [`figure_1_method_and_injection.png`](../figures/figure_1_method_and_injection.png) | **Claudiu** | `1.5 min` |
 | **6** | **Storm Time-Series Response: Detector Snow vs. SWPC Proton Flux** | [`figure_2_event1_timeseries.png`](../figures/figure_2_event1_timeseries.png) + [`figure_5_detector_snow_stamp.png`](../figures/figure_5_detector_snow_stamp.png) | **Lucian** | `2.0 min` |
 | **7** | **Multi-Window Comparison Across Storms, `X4.5` Control & Quiet Baseline (Block-Bootstrap 95% CIs)** | [`figure_3_event_comparison.png`](../figures/figure_3_event_comparison.png) | **Claudiu** | `2.0 min` |
-| **8** | **Dual-Satellite Cross-Validation (G16 vs. G18) & Lag Cross-Correlation with Circular-Shift / FDR Significance** | [`figure_4_cross_validation_and_lags.png`](../figures/figure_4_cross_validation_and_lags.png) | **Apor** | `2.5 min` |
-| **9** | **Limitations & Statistical Controls** | Controls checklist (SZA gate, slant path, FDR multiplicity, EUMETSAT pivot) | **Lucian** | `1.0 min` |
+| **8** | **Dual-Satellite Alignment, Geographic Coverage Gap & Lag Summaries** | [`figure_4_cross_validation_and_lags.png`](../figures/figure_4_cross_validation_and_lags.png) | **Apor** | `2.5 min` |
+| **9** | **Limitations & Statistical Controls** | Controls checklist (SZA gate, spatial-coverage mismatch, permutation multiplicity, EUMETSAT pivot) | **Lucian** | `1.0 min` |
 | **10** | **Operational Impact ("Secondary Dosimeter" & Automated L1b Quality Flag) & Next Steps** | Dual-value operational architecture card + reproducible CLI summary | **Lucian** | `1.0 min` |
 
 *Speaker Totals:* **Lucian:** `7.0 min` (Slides 1, 2, 6, 9, 10) Â· **Claudiu:** `5.0 min` (Slides 3, 5, 7) Â· **Apor:** `4.0 min` (Slides 4, 8). Trim transitions tightly to land cleanly at **14â€“15 minutes**.
@@ -50,7 +50,7 @@
 - **On-Slide Points:**
   - **Shielding cutoff:** ABI optics, baffles, and cryostat housing provide $\sim 2\text{â€“}4\text{ mm}$ aluminum-equivalent shielding ($\approx 0.5\text{â€“}1.1\ \text{g cm}^{-2}$), requiring $\gtrsim 30\text{â€“}50\text{ MeV}$ proton kinetic energy to penetrate to the Si (`C02`) and HgCdTe (`C13`) focal planes.
   - **X-ray flares stop at the aperture:** Soft X-rays ($0.1\text{â€“}0.8\ \text{nm}$, $1.5\text{â€“}12\text{ keV}$) during our non-SPE `X4.5` control flare have micrometer attenuation lengths and produce zero direct focal-plane snow.
-  - **Testable prediction:** Radiation transients must track delayed `SGPS` $>10\text{â€“}100\text{ MeV}$ protons across SPE storms, remain flat during the non-SPE `X4.5` control flare, and appear temporally coincidentâ€”yet spatially independentâ€”across GOES-16 and GOES-18.
+  - **Testable prediction:** Radiation transients should track delayed `SGPS` protons across SPE storms, remain flat during the non-SPE `X4.5` control flare, and be temporally coincident yet spatially independent across satellites. The current crops do not permit the spatial test.
 - **Speaker Notes:** Emphasize the physical difference between 8-minute flare X-rays and delayed penetrating protons. This stopping-power physics is why picking events by X-ray class alone fails and why our `X4.5` non-SPE control flare is a decisive physical falsification test.
 
 ---
@@ -68,10 +68,10 @@
 ### Slide 4 â€” Multi-Event Dataset & Trigger C Dual-Satellite Architecture *(Apor â€” 1.5 min)*
 - **Headline:** Five Solar Cycle 25 Windows & Symmetric GOES-16/18 Coverage Replace Restricted EUMETSAT Access
 - **On-Slide Points:**
-  - **Five 24 h UTC windows (144 cadences/band each):** Three Solar Cycle 25 SPEs (May 2024 G5/GLE #74, Jun 2024 high-fluence SPE, plus third SPE window), one strong **non-SPE `X4.5` flare control**, and one **solar-quiet baseline**.
+  - **Five 24 h UTC windows:** Three Solar Cycle 25 SPEs, one strong **non-SPE `X4.5` flare control**, and one **solar-quiet baseline**. Each satellite has 144 scans per band except event_3 G16 C13 (142).
   - **Trigger C pivot (EUMETSAT HTTP 403 $\to$ GOES-16 + GOES-18):** EUMETSAT `HRSEVIRI` archive access returned HTTP 403 on license restrictions; pivoting to anonymous NOAA S3 `noaa-goes16` ($75.2^\circ\text{W}$) + `noaa-goes18` ($137.0^\circ\text{W}$) yields a stronger symmetric comparison.
-  - **Locked open-ocean ROI (`[-5Â°, 5Â°] Ã— [-110Â°, -100Â°]`):** $>1{,}000\text{ km}$ west of GalÃ¡pagos, $\sim 30^\circ$ longitudinal offset, $\theta_v \approx 34^\circ$ viewing zenith ($\sec\theta_v \approx 1.21$ slant path), and `07:00 UTC` local solar midnight.
-- **Speaker Notes:** Explain the deterministic S3 ingestion, on-the-fly ROI cropping, and automatic cleanup of raw full-disk NetCDFs. Note transparently that the initial `event_1` archive used `[-95Â°, -85Â°]` prior to the full symmetric 5-event G16+G18 re-ingestion at `[-110Â°, -100Â°]`.
+  - **Configured open-ocean ROI (`[-5Â°, 5Â°] Ã— [-110Â°, -100Â°]`):** Stored ROI metadata matches the config, but the geolocated pixel grids do not share any 0.05° cells within those bounds.
+- **Speaker Notes:** Explain the deterministic S3 ingestion and cleanup of raw full-disk NetCDFs. Distinguish metadata from actual pixel coverage: the all-event geolocation audit invalidates the current claim of symmetric ROI coverage and requires corrected crops.
 
 ---
 
@@ -92,7 +92,7 @@
 - **On-Slide Points:**
   - Pairs 1-minute GOES-16 `XRS-B` and `SGPS` (`>10`, `>50`, `>100 MeV`) fluxes directly with 10-minute `C13` and SZA-gated nightside `C02` `outlier_rate_ppm`.
   - Visual stamp (`figure_5_detector_snow_stamp.png`) contrasts a clean quiet baseline nightside `C02` scan near `07:00 UTC` against real $>5\hat{\sigma}_{\text{MAD}}$ hits captured during the May 11, 2024 GLE #74 nightside window (`SZA > 150Â°`).
-  - Keep statistical claims tied strictly to `data/exports/stats_summary.csv` *(refresh numbers once final 5-event G16+G18 rerun completes)*.
+  - Keep statistical claims tied strictly to the regenerated `data/exports/stats_summary.csv`.
 - **Speaker Notes:** Guide the judges' eyes from the zoomed `100Ã—100 px` stamp on the right (so they see what a real $+5\sigma_{\text{MAD}}$ nightside hit looks like in native $0.5\text{ km}$ radiance) to the 24-hour time-series context on the left.
 
 ---
@@ -103,19 +103,20 @@
 - **On-Slide Points:**
   - Compares group-mean `outlier_rate_ppm` and 500-resample moving-block bootstrap 95% confidence intervals (block size $= 6$ scans $= 60\text{ min}$) across all 5 configured windows (`baseline`, `control_flare`, `event_1`, `event_2`, `event_3`).
   - Highlights the sharp noise-floor contrast between dark-target nightside `C02` (low baseline rate) and 24-hour thermal `C13` (higher scene/cloud-edge background variance).
-  - *Current v1 export reference (`stats_summary.csv` â€” refresh after full symmetric G16+G18 rerun):* `C13` G16 means span `55,877â€“88,581 ppm` with wide overlapping intervals; `C02` deep-night `baseline` median drops near `0 ppm`.
+  - *Current export reference:* `C13` G16 means span `43,657â€“81,984 ppm`; G18 C13 means span `43,503â€“83,640 ppm`. The five-window G16/G18 metrics include 2,878 scan rows.
 - **Speaker Notes:** Explain why moving-block resampling is essential for 10-minute meteorological seriesâ€”naive i.i.d. bootstrap error bars would be artificially narrow by $2\text{â€“}3\times$ due to persistent cloud systems and multi-hour proton ramps.
 
 ---
 
-### Slide 8 â€” Dual-Satellite Cross-Validation & Autocorrelation-Safe Lag Significance *(Apor â€” 2.5 min)*
-- **Headline:** GOES-16 vs. GOES-18 Pairing Separates Shared Radiation Storms from Local Cloud Edges via Circular-Shift & FDR Tests
+### Slide 8 â€” Dual-Satellite Alignment & Autocorrelation-Aware Lag Summaries *(Apor â€” 2.5 min)*
+- **Headline:** Five-Window Alignment Finds Shared Coverage and Correlated Rates, Not Proven Particle Hits
 - **Visual:** [`figures/figure_4_cross_validation_and_lags.png`](../figures/figure_4_cross_validation_and_lags.png)
 - **On-Slide Points:**
-  - **Temporal coincidence vs. spatial independence:** 144 paired G16/G18 scans ($\Delta t \le 1.7\text{ s}$) let us check whether spike *rates* co-vary temporally while reprojected `(lat, lon)` spike *locations* remain spatially non-overlapping across the two independent focal planes (ruling out real Earth clouds/lightning).
+  - **Temporal alignment:** 718 scan times pair G16 and G18 across all five windows. The scan-rate correlations are descriptive; they are not causal evidence.
+  - **Spatial overlap:** All matched pairs have shared 0.05° ROI support. Mean outlier-mask Jaccard is 0.427-0.550 and coincident-cell fraction is 0.621-0.960; spatial coincidence does not identify the cause of the detections.
   - **Lag cross-correlation ($\pm 180\text{ min}$):** Tests predictor-leading lags across `xrsb_flux`, `proton_gt10`, `proton_gt50`, and `proton_gt100`.
-  - **Strict multiplicity control:** Two-sided circular-shift permutation *p*-values preserve exact power spectra, corrected across all eventâ€“bandâ€“predictor tests using **Benjaminiâ€“Hochberg FDR (`fdr_q_value`)** *(preliminary 48-row run smallest nominal $p = 0.0419$ for `event_1` G18 `C02` vs. `proton_gt10` at $+110\text{ min}$, $r = 0.793$, exploratory prior to full symmetric rerun & FDR adjustment)*.
-- **Speaker Notes:** Drive home the dual-satellite insight: a cloud edge sits at the same `(lat, lon)` in both GOES-16 and GOES-18 simultaneously, whereas penetrating protons strike random pixels independently on each spacecraft while rising together in time.
+  - **Multiplicity caveat:** The 80 circular-shift p-values test zero-lag correlations, not selected lag peaks. The minimum nominal p-value is 0.035928 and the minimum adjusted `fdr_q_value` is 0.545576; none passes Bonferroni 0.05/80 = 0.000625 or a 0.05 FDR threshold. Twenty-six selected peaks reach a search boundary.
+- **Speaker Notes:** Separate temporal co-variation from geographic evidence. The footprints overlap, and the outlier masks are often geographically coincident; common cloud or surface structure remains a plausible explanation.
 
 ---
 
@@ -123,9 +124,9 @@
 - **Headline:** Rigorous Controls Bound Cloud Contamination, Slant-Path Geometry, and Multiple-Testing Artifacts
 - **On-Slide Points:**
   - **Cloud & glint suppression:** Open-ocean ROI ($>1{,}000\text{ km}$ from land), strict `SZA > 90Â°` (`>105Â°` deep-night) VNIR gate, and $3\times 3$ local-median high-pass residual suppress smooth SST and glint gradients.
-  - **Viewing-angle slant path:** Symmetric $\theta_v \approx 34^\circ$ ($\sec\theta_v \approx 1.21$) equalizes atmospheric and shielding path lengths between GOES-16 and GOES-18 at `[-110Â°, -100Â°]`.
-  - **Statistical & archive rigor:** Circular-shift permutations + Benjaminiâ€“Hochberg FDR `q`-values prevent false discoveries across dozens of lag tests; EUMETSAT `HRSEVIRI` HTTP 403 restriction is documented transparently under Trigger C; two NOAA-missing `event_3` `C13` scans (`05:10Z`, `09:10Z`) are explicitly audited.
-- **Speaker Notes:** Pre-empt judge skepticism by stating every limitation upfrontâ€”showing that we audited ROI consistency, time-series autocorrelation, multiplicity, and upstream archive gaps before drawing conclusions.
+  - **Viewing-angle caveat:** The corrected pixel footprints share geographic support, but each satellite has its own projection and viewing geometry; equal ROI bounds do not imply equal slant paths.
+  - **Statistical & archive rigor:** Circular-shift tests are descriptive; FDR q-values adjust the 80 zero-lag tests but do not validate selected lag peaks. NOAA `AvgIntProtonFlux` is the P11 `>500 MeV` channel, not a direct `>=10 MeV` measurement; its weak correlation with reconstructed `proton_gt10` is a non-like-for-like consistency check only. EUMETSAT `HRSEVIRI` HTTP 403 restriction is documented transparently under Trigger C; two NOAA-missing `event_3` `C13` scans (`05:10Z`, `09:10Z`) are explicitly audited.
+- **Speaker Notes:** State the limitations upfront: the time series are autocorrelated, the zero-lag tests have multiplicity, spatial coincidence does not identify particle hits, and two event_3 G16 scans are absent from NOAA.
 
 ---
 
@@ -146,7 +147,7 @@ Allow 20 minutes for the talk and reserve questions for the end. The times below
 
 | Elapsed time | Speaker | Slides | Handoff |
 |---|---|---|---|
-| 0:00–5:30 | Lucian | 1–3 | Ask Apor-Tamás why the May storm covers a different region. |
+| 0:00–5:30 | Lucian | 1–3 | Ask Apor-Tamás how the corrected crops establish common ROI coverage. |
 | 5:30–7:30 | Apor-Tamás | 4 | Invite Claudiu to explain how a pixel qualifies. |
 | 7:30–14:00 | Claudiu | 5–7 | Ask whether both satellites saw the same pattern. |
 | 14:00–16:30 | Apor-Tamás | 8 | Separate timing agreement from radiance agreement. |
@@ -181,11 +182,11 @@ Each row spans 24 hours. The quiet window gives us a reference. The May 5–6 fl
 
 Evidence — docs/paper_draft.md, Table 1 and config/config.yaml. NOAA SGPS channel definitions https://www.ncei.noaa.gov/products/goes-r-space-environment-in-situ
 
-### 4. Event 1 covered a different part of the Pacific
+### 4. All five windows use the same Pacific region
 
 **Apor-Tamás · 2 min**
 
-Our first idea was to measure deep space. The sampled off-disk corner contained fill values, so we used two equatorial Pacific areas. Both extend from 5° S to 5° N. The May 10–11 files cover a region 15 degrees farther east. Both satellites observed that region, so their simultaneous comparison is useful. Across dates, however, different weather and viewing geometry can change the result. For a like-for-like comparison we need to crop Event 1 again. Claudiu will show how we count candidate pixels.
+Our first idea was to measure deep space. The sampled off-disk corner contained fill values, so we selected an equatorial Pacific region from 5° S to 5° N and 110° W to 100° W. Projection-corrected crops now cover this same region for both satellites across all five windows. The canonical `data/processed` link points to `/mnt/drive2/rospin/processed`; reproducibility requires mounting that external store or downloading the configured windows. The geographic outlier masks overlap, so a shared footprint does not prove that the detections are independent particle hits. Claudiu will show how we count candidate pixels.
 
 Evidence — data/exports/ingestion_audit.csv and docs/methods.md.
 
@@ -193,7 +194,7 @@ Evidence — data/exports/ingestion_audit.csv and docs/methods.md.
 
 **Claudiu · 2 min**
 
-We analyze each channel on its native grid. After excluding fill and flagged pixels, we subtract a three-by-three local median and compare each positive residual with a robust scan-wide scale. We count outliers per million eligible pixels. The right panel shows twenty trials per amplitude against a fixed threshold in Gaussian noise. The production detector estimates its scale from the scene. The unit tests count all detections, so they cannot establish location-matched recall or detector efficiency in flight.
+We analyze each channel on its native grid. After excluding fill and flagged pixels, we subtract a three-by-three local median and compare each positive residual with a robust scan-wide scale. Figure 1 measures empirical recovery by injecting isolated pixels and 2×2 positive signals into baseline G16 C02 nightside and C13 scenes, then running the production detector. At +5σ, recovery is 42.19%/0.12% for C02 one-pixel/2×2 injections and 30.61%/0.90% for C13; at +8σ, it is 100%/100% and 94.99%/87.30%. The baseline candidate-outlier rates are 220.50 ppm (C02) and 60,474.32 ppm (C13). Those rates are not ground-truth false positives, and the curve does not establish in-flight particle-hit recall.
 
 [Figure 1](../figures/figure_1_method_and_injection.png) · Evidence — src/analysis/metrics.py, tests/test_metrics.py and Figure 1.
 
@@ -209,7 +210,7 @@ Read all three panels on the same UTC axis. The X-ray maximum came at 01:23 UTC 
 
 **Claudiu · 2 min**
 
-The flare control has the highest GOES-16 infrared mean, about 88,581 outliers per million eligible pixels. Event 3, with the largest reconstructed proton peak, has about 80,880. This ordering challenges a simple reading of the metric as a proton counter. The whiskers describe uncertainty in individual means. We would need a separate estimate of each difference to test a storm effect. The orange point also covers another region. Apor will now compare the satellites within that region.
+Event 3 has the highest infrared mean for both satellites: about 81,984 outliers per million eligible pixels for G16 and 83,640 for G18. Event 2 has the lowest means, about 43,657 and 43,503. These descriptive means are not event-versus-control tests and do not establish a proton response. The whiskers describe uncertainty in individual means. Apor will now compare the satellites over their shared region.
 
 [Figure 3](../figures/figure_3_event_comparison.png) · Evidence — Figure 3 and data/exports/stats_summary.csv, G16 C13 rows.
 
@@ -217,7 +218,7 @@ The flare control has the highest GOES-16 infrared mean, about 88,581 outliers p
 
 **Apor-Tamás · 2 min 30 s**
 
-The left panel pairs the two satellites by time. A maximum manifest offset of 1.7 seconds says how closely the scans align. It tells us nothing about agreement in the values. The right panel shows the signed correlation at the largest absolute correlation for each predictor. Two searches reached the boundary at minus 180 minutes. The permutation code tests zero lag. It supplies no significance test for the selected peaks. A corrected analysis should repeat the full lag search for every shift and preserve missing timestamps.
+The left panel pairs the two satellites by time; the largest offset is 3.8 seconds. The right panel shows signed correlations at selected lags. The mean scan-level rate correlation across groups is 0.873 to 0.999. The geographic outlier masks also overlap, with mean Jaccard values from 0.427 to 0.550. The permutation code tests zero lag, not the selected peaks, and 26 selected peaks hit the search boundary. Neither association establishes a particle cause or focal-plane independence.
 
 [Figure 4](../figures/figure_4_cross_validation_and_lags.png) · Evidence — Figure 4, data/exports/event_1_g16_g18_alignment.csv and src/analysis/stats.py.
 
@@ -225,7 +226,7 @@ The left panel pairs the two satellites by time. A maximum manifest offset of 1.
 
 **Apor-Tamás and Lucian · 2 min**
 
-Apor: Event 1 is the only window with both satellites. Two June 8 infrared observations were unavailable at 05:10 and 09:10 UTC. The visible series for Event 2 includes a 730-minute gap across the day. Row offsets treat both kinds of gaps as adjacent samples. Lucian: In the synthetic tests the count passes the specified thresholds, but counts alone cannot tell us which sites were recovered. We cannot estimate missed particle hits or make recommendations about downstream weather products. Independent labels and matched regions would make a stronger test.
+Apor: All five windows now have matched G16/G18 coverage in the same ROI. Two June 8 G16 C13 observations were unavailable at 05:10 and 09:10 UTC. The visible series for Event 2 includes a 730-minute gap across the day. Row offsets treat both kinds of gaps as adjacent samples. Lucian: In the synthetic tests the count passes the specified thresholds, but counts alone cannot tell us which sites were recovered. We cannot estimate missed particle hits or make recommendations about downstream weather products. Independent labels and location-matched recovery tests would make a stronger test.
 
 Evidence — data/exports/all_events_metrics.csv, tests/test_metrics.py and docs/methods.md.
 
@@ -233,7 +234,7 @@ Evidence — data/exports/all_events_metrics.csv, tests/test_metrics.py and docs
 
 **Lucian · 1 min 30 s**
 
-Return to the bright pixel we started with. We can say how unusual it is within its neighborhood. We cannot yet tell a user what caused it. The clearest check is the flare control, which has the highest mean infrared outlier rate despite its low reconstructed proton peak. The next run should use one region, preserve real time gaps and repeat the lag search inside each permutation. For reproduction, start with the README and the archived scan metrics. Invite questions about the controls, timing or detector validation.
+Return to the bright pixel we started with. We can say how unusual it is within its neighborhood. We cannot yet tell a user what caused it. Event 3 has the highest infrared mean, but the shared geographic outlier masks also overlap substantially. The next analysis should preserve real time gaps, repeat the lag search inside each permutation, and validate detections against independent particle or pixel-level labels. For reproduction, start with the README and the corrected scan metrics. Invite questions about the controls, timing or detector validation.
 
 Evidence — README.md and docs/paper_draft.md, sections 4–5.
 
@@ -247,13 +248,13 @@ No. The metric counts local radiance differences among pixels with quality flag 
 
 Its X4.5 flare coincided with a low reconstructed >10 MeV peak of 0.78 pfu. Its infrared mean was the largest of the five windows. That weakens a simple proton-count interpretation, but a single control day cannot establish a mechanism.
 
-**What does the p-value of 0.041916 mean?**
+**What does the smallest p-value of 0.035928 mean?**
 
-It describes the zero-lag test for Event 1 GOES-18 C02 and estimated >10 MeV flux. The correlation of 0.793 at +110 minutes comes from a separate search. With 72 complete observations, only 61 pairs overlap at that offset. The smallest zero-lag p-value exceeds 0.05/48. We have no corrected significance estimate for the selected peak.
+It is the smallest nominal zero-lag circular-shift p-value in the 80-test export. The Bonferroni threshold is 0.05/80 = 0.000625, so it is not significant after that correction. These p-values do not test the selected lag peaks.
 
-**Why did the two satellites need different regions?**
+**Do the two satellites' cropped images cover the same region?**
 
-Both satellites used the same region for Event 1. The difference is across dates. Event 1 used a historical crop centred at 90°W. The other dates used 105°W. Reprocessing both Event 1 platforms at 105°W would remove that mismatch.
+Yes. The corrected crops have complete shared geographic support in the configured ROI. However, the outlier masks themselves overlap (mean Jaccard 0.427–0.550), so common coverage does not demonstrate independent particle hits or rule out shared cloud/surface structure.
 
 **Why do two missing scans matter?**
 
@@ -265,4 +266,4 @@ The visible test requires at least 48 total detections after 50 injections. A fa
 
 **Can another group reproduce the figures?**
 
-The repository includes the scan metrics and summary CSV files. Follow the [README](../README.md) to retrieve the space-weather archive and regenerate the figures. For the historical Event 1 result use the stored metrics. A fresh download under the current configuration targets a different region.
+The worktree includes 2,878 corrected scan metrics, 80 statistical summaries, and regenerated figures. Follow the [README](../README.md) to reproduce them. The corrected NetCDF cache is external and not included in Git; the original legacy crops remain separate and should not be used for geographic conclusions.

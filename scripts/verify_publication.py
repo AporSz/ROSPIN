@@ -33,6 +33,8 @@ def compare(label, actual, expected):
 
 
 def check_tables(paper, metrics, stats):
+    if "fdr_q_value" not in stats:
+        raise ValueError("Statistical export is missing FDR-adjusted q-values")
     eligible = metrics[(metrics.band != "C02") | metrics.is_nightside]
     groups = eligible.groupby(GROUP).outlier_rate_ppm
     means = []
@@ -50,7 +52,8 @@ def check_tables(paper, metrics, stats):
         means.append((*key, str(len(values)), f"{row.metric_mean_ppm:.6f}", interval))
         for r in rows.itertuples():
             lags.append((*key, r.predictor, str(r.n_pairs), str(r.peak_lag_minutes),
-                         f"{r.peak_correlation:.6f}", f"{r.circular_shift_p_value:.6f}"))
+                         f"{r.peak_correlation:.6f}", f"{r.circular_shift_p_value:.6f}",
+                         f"{r.fdr_q_value:.6f}"))
     if len(means) != groups.ngroups:
         raise ValueError("Some scan groups have no statistics")
     compare("Group means", list(table(paper, "| Event | Sat. | Band | Scans")), means)

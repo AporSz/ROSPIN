@@ -44,8 +44,56 @@ def test_synthetic_snow_injection_recovery():
     metrics = compute_scan_metrics(rad, dqf)
 
     assert metrics["outlier_count_5sig"] >= 48
+    assert metrics["single_pixel_count"] >= 48
+    assert metrics["multi_pixel_streak_count"] == 0
     expected_ppm = (metrics["outlier_count_5sig"] / 40_000) * 1e6
     assert np.isclose(metrics["outlier_rate_ppm"], expected_ppm)
+
+
+def test_connected_components_separate_isolated_spikes_from_streaks():
+    rng = np.random.default_rng(2024)
+    rad = rng.normal(0.0, 0.5, size=(80, 80)).astype(np.float32)
+    dqf = np.zeros(rad.shape, dtype=np.int8)
+    rad[10, 10] += 12.0
+    rad[40, 40:43] += 12.0
+    rad[60, 10] += 12.0
+    rad[61, 11] += 12.0
+
+    metrics = compute_scan_metrics(rad, dqf)
+
+    assert metrics["single_pixel_count"] >= 1
+    assert metrics["multi_pixel_streak_count"] >= 2
+    assert metrics["max_component_size"] >= 3
+    assert metrics["outlier_count"] == metrics["outlier_count_5sig"]
+
+
+def test_process_abi_dataset_reads_2d_scalar_t_and_exports_compatible_columns():
+    rng = np.random.default_rng(16)
+    rad = rng.normal(0.0, 0.5, size=(40, 40)).astype(np.float32)
+    rad[20, 20] += 12.0
+    ds = xr.Dataset(
+        {
+            "Rad": (("y", "x"), rad),
+            "DQF": (("y", "x"), np.zeros(rad.shape, dtype=np.int8)),
+        },
+        coords={"t": np.datetime64("2024-05-10T18:00:00")},
+    )
+
+    frame = process_abi_dataset(
+        ds,
+        satellite="G16",
+        band="C13",
+        event="event_1",
+        roi_lat_lon={"lat_min": -5, "lat_max": 5, "lon_min": -110, "lon_max": -100},
+    )
+
+    assert len(frame) == 1
+    assert frame.loc[0, "time"] == pd.Timestamp("2024-05-10T18:00:00Z")
+    assert frame.loc[0, "outlier_count"] == frame.loc[0, "outlier_count_5sig"]
+    assert frame.loc[0, "mad_sigma"] == frame.loc[0, "bg_noise_mad"]
+    assert frame.loc[0, "dqf0_fraction"] == 1.0
+    assert frame.loc[0, "single_pixel_count"] >= 1
+    assert frame.loc[0, "roi_lon_min"] == -110.0
 
 
 def test_c13_ocean_thermal_gradient_with_snow():

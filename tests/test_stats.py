@@ -2,10 +2,24 @@ import numpy as np
 import pytest
 
 from src.analysis.stats import (
+    benjamini_hochberg_qvalues,
     block_bootstrap_ci,
     circular_shift_permutation_test,
     compute_lag_crosscorr,
 )
+
+
+def test_benjamini_hochberg_qvalues_are_rank_correct_and_preserve_missing():
+    p_values = np.array([0.01, 0.04, 0.03, np.nan, 0.002])
+    q_values = benjamini_hochberg_qvalues(p_values)
+
+    assert np.allclose(q_values[[0, 1, 2, 4]], [0.02, 0.04, 0.04, 0.008])
+    assert np.isnan(q_values[3])
+
+
+def test_benjamini_hochberg_validates_probability_inputs():
+    with pytest.raises(ValueError, match="between zero and one"):
+        benjamini_hochberg_qvalues([0.2, 1.1])
 
 
 def test_lag_crosscorr_recovers_predictor_leading_response():
