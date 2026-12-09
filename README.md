@@ -154,6 +154,34 @@ the following generated figures:
 - [`figures/figure_3_event_comparison.png`](figures/figure_3_event_comparison.png)
 - [`figures/figure_4_cross_validation_and_lags.png`](figures/figure_4_cross_validation_and_lags.png)
 - [`figures/figure_5_detector_snow_stamp.png`](figures/figure_5_detector_snow_stamp.png)
+- [`figures/figure_6_destripe_diagnostic.png`](figures/figure_6_destripe_diagnostic.png)
+- [`figures/figure_7_deep_night_and_contrasts.png`](figures/figure_7_deep_night_and_contrasts.png)
+
+## Enhanced diagnostics, GOES-18 SGPS & interactive explorer
+
+Without changing the verified baseline exports (`stats_summary.csv`, `all_events_metrics.csv`) or `scripts/verify_publication.py`, the pipeline also supports spacecraft-matched GOES-18 SGPS proton ingestion, gap-aware deep-night (`SZA >= 105°`) and event-vs-control contrast analysis, opt-in nightside `C02` ADC de-striping, and an offline interactive HTML dashboard:
+
+```bash
+# Fetch both GOES-16 and GOES-18 SWPC XRS/SGPS archives and export G16-vs-G18 comparison
+python -m src.ingestion.fetch_swpc_flux --satellite both
+
+# Compute gap-aware 144-slot UTC max-lag permutation tests, deep-night C02 tracks, and storm-vs-control CIs
+python -m src.analysis.stats --enhanced --metrics data/exports/all_events_metrics.csv --flux data/swpc/goes16_swpc_flux.parquet --g18-flux data/swpc/goes18_swpc_flux.parquet
+
+# Optional nightside C02 sigma-clipped column/row de-striping and Figure 6 diagnostic
+python -m src.analysis.metrics --destripe-c02
+python -m src.visualization.make_destripe_figure
+
+# Generate Figure 7 and the zero-CDN offline interactive HTML explorer
+python -m src.visualization.make_explorer
+```
+
+These commands produce:
+- [`data/exports/g16_vs_g18_sgps_comparison.csv`](data/exports/g16_vs_g18_sgps_comparison.csv) — GOES-16 vs. GOES-18 XRS/SGPS peak and correlation audit (`r = 0.976–0.987` for 10-day protons, with longitudinal East–West peak differences up to 76 min / 33%).
+- [`data/exports/enhanced_stats_summary.csv`](data/exports/enhanced_stats_summary.csv) & [`data/exports/event_contrasts.csv`](data/exports/event_contrasts.csv) — gap-aware UTC max-lag permutation *p*/*q*-values (`SZA >= 105°` deep-night `C02`, `SZA > 90°`, `C13`; total & single-pixel rates) and moving-block bootstrap 95% CIs for `Δ(event − baseline)` and `Δ(event − control_flare)`.
+- [`docs/dosimeter_explorer.html`](docs/dosimeter_explorer.html) — standalone offline interactive explorer linked directly from [`docs/slides_v1.html`](docs/slides_v1.html).
+
+Continuous integration ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs `pytest` and `python -m scripts.verify_publication` automatically on every push and pull request.
 
 Figure 1 is an empirical recovery curve from 72 baseline G16 C02 nightside
 scans and 144 C13 scans. At +5σ, one-pixel/2×2 recovery is 42.19%/0.12% for
