@@ -23,8 +23,8 @@ ROI = {
 
 def _write_scan(path: Path, timestamp: pd.Timestamp, seed: int, longitude: float) -> None:
     rng = np.random.default_rng(seed)
-    rad = rng.normal(1.0, 0.1, size=(12, 12)).astype(np.float32)
-    dqf = np.zeros((12, 12), dtype=np.float32)
+    rad = rng.normal(1.0, 0.1, size=(64, 64)).astype(np.float32)
+    dqf = np.zeros((64, 64), dtype=np.float32)
     path.parent.mkdir(parents=True, exist_ok=True)
     projection = dict(PROJECTION, longitude_of_projection_origin=longitude)
     ds = xr.Dataset(
@@ -35,8 +35,8 @@ def _write_scan(path: Path, timestamp: pd.Timestamp, seed: int, longitude: float
         },
         coords={
             "t": np.datetime64(timestamp.tz_convert("UTC").tz_localize(None)),
-            "y": np.arange(12, dtype=float),
-            "x": np.arange(12, dtype=float),
+            "y": np.arange(64, dtype=float),
+            "x": np.arange(64, dtype=float),
         },
         attrs=ROI,
     )
@@ -52,6 +52,7 @@ def test_offline_metrics_stats_and_figure_pipeline(tmp_path):
         ("event_1", "G16", "C13", -75.0),
         ("event_1", "G18", "C13", -137.0),
         ("event_1", "G16", "C02", -75.0),
+        ("baseline", "G16", "C02", -75.0),
         ("baseline", "G16", "C13", -75.0),
         ("control_flare", "G16", "C13", -75.0),
     ]
@@ -65,7 +66,7 @@ def test_offline_metrics_stats_and_figure_pipeline(tmp_path):
             _write_scan(path, timestamp, group_index * 100 + index, longitude)
 
     metrics = process_event_scans(processed)
-    assert len(metrics) == 60
+    assert len(metrics) == 72
     c02 = metrics[(metrics["event"] == "event_1") & (metrics["band"] == "C02")]
     assert c02["is_nightside"].all()
     assert c02["roi_center_solar_zenith_deg"].gt(90).all()
@@ -100,6 +101,16 @@ def test_offline_metrics_stats_and_figure_pipeline(tmp_path):
     assert "circular_shift_p_value" in summary
     summary.to_csv(exports / "stats_summary.csv", index=False)
 
-    figures = make_figures(exports, tmp_path / "figures", flux_path=flux_path)
+    figures = make_figures(
+        exports,
+        tmp_path / "figures",
+        flux_path=flux_path,
+        processed_root=processed,
+    )
     assert len(figures) == 4
     assert all(path.stat().st_size > 1000 for path in figures)
+    recovery = pd.read_csv(exports / "empirical_spike_recovery.csv")
+    assert set(recovery["band"]) == {"C02", "C13"}
+    assert set(recovery["morphology"]) == {"single_pixel", "two_by_two"}
+    assert recovery["injection_trials"].gt(0).all()
+    assert recovery["baseline_fpr_scan_mean_ppm"].notna().all()

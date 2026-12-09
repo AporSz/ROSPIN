@@ -136,6 +136,28 @@ def circular_shift_permutation_test(
     return {"observed": observed, "p_value": float(p_value), "n": int(valid.sum())}
 
 
+def benjamini_hochberg_qvalues(p_values: Any) -> np.ndarray:
+    """Return Benjamini-Hochberg adjusted q-values, preserving NaN positions."""
+    values = np.asarray(p_values, dtype=float)
+    if values.ndim != 1:
+        raise ValueError("p_values must be one-dimensional")
+    finite_mask = np.isfinite(values)
+    finite = values[finite_mask]
+    if np.any((finite < 0) | (finite > 1)):
+        raise ValueError("finite p_values must be between zero and one")
+    q_values = np.full(values.shape, np.nan, dtype=float)
+    if finite.size == 0:
+        return q_values
+    order = np.argsort(finite)
+    ranked = finite[order]
+    adjusted = ranked * finite.size / np.arange(1, finite.size + 1)
+    adjusted = np.minimum.accumulate(adjusted[::-1])[::-1]
+    restored = np.empty(finite.size, dtype=float)
+    restored[order] = np.minimum(adjusted, 1.0)
+    q_values[finite_mask] = restored
+    return q_values
+
+
 # Compatibility aliases for the original scaffold API.
 lag_cross_correlation = compute_lag_crosscorr
 block_bootstrap = block_bootstrap_ci
@@ -230,7 +252,11 @@ def build_stats_summary(
                 "n_resamples": n_resamples, "n_permutations": n_permutations,
                 "random_state": random_state,
             })
-    return pd.DataFrame(results)
+    summary = pd.DataFrame(results)
+    summary["fdr_q_value"] = benjamini_hochberg_qvalues(
+        summary["circular_shift_p_value"].to_numpy(float)
+    )
+    return summary
 
 
 def main(argv: list[str] | None = None) -> int:
