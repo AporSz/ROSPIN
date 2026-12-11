@@ -2,7 +2,8 @@
 
 Dr. Equator measures bright-pixel outliers in GOES-16/18 ABI imagery and
 compares them with GOES-16 X-ray and proton records. EUMETSAT access was
-limited to a diagnostic. The [paper](docs/paper_draft.md) and
+limited to a diagnostic. The [paper](docs/paper_draft.md),
+[presentation deck](docs/slides_v1.html), and
 [speaker guide](docs/deck_storyboard.md) explain the results and limitations.
 
 ## Repository layout
@@ -28,6 +29,12 @@ python -m pip install -r requirements.txt
 For the direct package versions used in the Windows review with CPython
 3.14.5, add `-c constraints-review.txt` to the last command. These constraints
 leave transitive dependencies to pip.
+
+Run the offline unit and pipeline test suite (68 tests):
+
+```bash
+pytest -q
+```
 
 The GOES/SWPC pipeline uses public NOAA archives and requires no credentials.
 Only the optional EUMETSAT diagnostic needs credentials: copy `.env.example`
@@ -83,7 +90,7 @@ Event names are loaded from `config/config.yaml`. The audit records configured
 and stored ROI bounds so historical scans cropped to an earlier ROI are visible
 rather than silently treated as matching the current configuration.
 
-## Verify the December 6 paper from a clean checkout
+## Verify the paper from a clean checkout
 
 The current exports contain 2,878 scan metrics, 80 statistics rows and five
 PNG figures.
@@ -138,13 +145,19 @@ python -m src.ingestion.fetch_swpc_flux --validate-existing
 
 # Refresh ingestion/storage audit.
 python scripts/run_batch_audit.py --include-g18
+
+# Run gap-aware 10-minute UTC lag cross-correlations and selected-peak permutations.
+python -m src.analysis.gap_aware_stats
+
+# Run formal event-vs-control block-bootstrap CIs and permutation tests.
+python -m src.analysis.compare_events
 ```
 
 The generated outputs are
 [`data/exports/all_events_metrics.csv`](data/exports/all_events_metrics.csv),
 `data/exports/all_events_metrics.parquet`,
 [`data/exports/stats_summary.csv`](data/exports/stats_summary.csv),
-[`data/exports/ingestion_audit.csv`](data/exports/ingestion_audit.csv), and
+[`data/exports/ingestion_audit.csv`](data/exports/ingestion_audit.csv),
 [`data/exports/empirical_spike_recovery.csv`](data/exports/empirical_spike_recovery.csv),
 [`data/exports/swpc_integral_validation.csv`](data/exports/swpc_integral_validation.csv), and
 the following generated figures:
@@ -154,6 +167,11 @@ the following generated figures:
 - [`figures/figure_3_event_comparison.png`](figures/figure_3_event_comparison.png)
 - [`figures/figure_4_cross_validation_and_lags.png`](figures/figure_4_cross_validation_and_lags.png)
 - [`figures/figure_5_detector_snow_stamp.png`](figures/figure_5_detector_snow_stamp.png)
+
+Extended statistical checks write experimental tables to
+`data/exports/experimental/stats_summary_gapaware.csv` (80 gap-aware lag rows)
+and `data/exports/experimental/event_vs_control.csv` (24 storm-vs-control
+comparisons).
 
 Figure 1 is an empirical recovery curve from 72 baseline G16 C02 nightside
 scans and 144 C13 scans. At +5σ, one-pixel/2×2 recovery is 42.19%/0.12% for
@@ -173,15 +191,30 @@ Current scan counts are:
 | `event_3` | 144 / 142 | 144 / 144 |
 
 The `event_3` G16 C13 scans at `2024-06-08T05:10Z` and `09:10Z` were absent
-from the NOAA archive on retry. The 80-row stats export searches -180 to +180
-minutes, uses 500 block-bootstrap resamples (block size 6) and 500 circular
-shifts (seed 42), and reports group-mean outlier-rate intervals rather than
-event-minus-control intervals. Circular-shift p-values and pair counts refer
-to zero lag; the smallest p-value is 0.035928, above the 80-test Bonferroni
-threshold (0.000625). Twenty-six selected lag peaks reach a search boundary,
-and the lag search is descriptive. Benjamini-Hochberg `fdr_q_value` values
-adjusted across all 80 zero-lag tests have a minimum of 0.545576; none is below
-0.05. Row offsets cross gaps in Event 2 C02 and Event 3 C13.
+from the NOAA archive on retry. The 80-row baseline stats export searches -180
+to +180 minutes, uses 500 block-bootstrap resamples (block size 6) and 500
+circular shifts (seed 42), and reports group-mean outlier-rate intervals rather
+than event-minus-control intervals. Circular-shift p-values and pair counts
+refer to zero lag; the smallest p-value is 0.035928, above the 80-test
+Bonferroni threshold (0.000625). Twenty-six selected lag peaks reach a search
+boundary, and the lag search is descriptive. Benjamini-Hochberg `fdr_q_value`
+values adjusted across all 80 zero-lag tests have a minimum of 0.545576; none
+is below 0.05. Row offsets cross gaps in Event 2 C02 and Event 3 C13.
+
+Two extended statistical modules address those baseline caveats directly:
+`src/analysis/gap_aware_stats.py` reindexes each series onto a uniform
+10-minute UTC grid (holding missing cadences as `NaN` across the Event 2 C02
+daylight gap and Event 3 G16 C13 dropout) and repeats the full lag search
+inside every circular shift, confirming zero FDR-significant predictors
+($\min p = 0.010$, $\min q = 0.559$). `src/analysis/compare_events.py`
+computes 24 pairwise storm-minus-control differences (`event_1`–`event_3` vs.
+`baseline` and `control_flare`) with 60-minute circular moving-block bootstrap
+95% confidence intervals and block-permutation tests: all 12 nightside C02
+intervals straddle zero ($q = 0.9085$), whereas C13 shifts downward in
+`event_2` ($-15{,}211$ to $-23{,}115\text{ ppm}$) and upward in `event_3`
+($+15{,}746$ to $+24{,}926\text{ ppm}$) in lockstep across G16 and G18,
+pointing to synoptic cloud-cover variation rather than additive particle
+strikes.
 
 The corrected spatial comparison has complete shared ROI support for all
 matched scans. Mean scan-level spike-rate correlations range from 0.873113 to
