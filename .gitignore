@@ -19,3 +19,4 @@ data/*
 .idea
 .vscode/
 *.parquet
+data/exports/experimental/event_vs_control.csv
