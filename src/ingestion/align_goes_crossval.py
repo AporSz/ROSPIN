@@ -15,6 +15,7 @@ import yaml
 from pyproj import CRS, Transformer
 
 from src.analysis.metrics import compute_outlier_mask
+from src.analysis.stats import benjamini_hochberg_qvalues
 from src.ingestion.goes_downloader import scan_start_time
 
 
@@ -150,6 +151,35 @@ def build_alignment_rows(
                 ),
             }
         )
+    return rows
+
+
+def read_alignment_manifest(manifest_path: str | Path) -> list[dict[str, str]]:
+    """Read and validate an existing per-event G16/G18 alignment manifest.
+
+    Used by the read-only ``--coincidence-null`` path so the null run consumes
+    the tracked baseline manifest instead of regenerating it. Raises a clear
+    error if the file is missing, lacks the required columns, or is empty.
+    """
+    manifest = Path(manifest_path)
+    if not manifest.is_file():
+        raise FileNotFoundError(
+            f"Alignment manifest not found: {manifest}. Generate it first with "
+            "`align_goes_crossval --all-events` before running --coincidence-null."
+        )
+    with manifest.open(newline="", encoding="utf-8") as stream:
+        reader = csv.DictReader(stream)
+        missing = [
+            field for field in MANIFEST_FIELDS if field not in (reader.fieldnames or [])
+        ]
+        if missing:
+            raise ValueError(
+                f"Alignment manifest {manifest} is missing required columns: "
+                + ", ".join(missing)
+            )
+        rows = [dict(row) for row in reader]
+    if not rows:
+        raise ValueError(f"Alignment manifest contains no scan pairs: {manifest}")
     return rows
 
 
@@ -411,6 +441,479 @@ def compute_spatial_independence(
     return summaries
 
 
+def _coincident_cell_fraction(
+    left_cells: set[tuple[int, int]],
+    right_cells: set[tuple[int, int]],
+) -> float:
+    """Intersection over the smaller nonempty set (NaN if either is empty)."""
+    smaller_set = min(len(left_cells), len(right_cells))
+    if not smaller_set:
+        return float("nan")
+    return len(left_cells & right_cells) / smaller_set
+
+
+def _grid_shape(
+    roi: tuple[float, float, float, float],
+    bin_size_deg: float,
+) -> tuple[int, int]:
+    """Number of (lat, lon) bins spanning the ROI at the given cell size."""
+    lat_min, lat_max, lon_min, lon_max = roi
+    n_rows = int(np.ceil((lat_max - lat_min) / bin_size_deg))
+    n_cols = int(np.ceil((lon_max - lon_min) / bin_size_deg))
+    return max(n_rows, 1), max(n_cols, 1)
+
+
+def shift_null_coincidence(
+    g16_cells: set[tuple[int, int]],
+    g18_cells: set[tuple[int, int]],
+    shared_support: set[tuple[int, int]],
+    grid_shape: tuple[int, int],
+    *,
+    n_permutations: int = 1000,
+    random_state: int | None = 42,
+) -> dict[str, float | int]:
+    """Shift-null baseline for one scan pair's coincident-cell fraction.
+
+    The observed coincidence is the real intersection of the two satellites'
+    binned outlier cells on their shared ROI support. The null repeatedly
+    applies a random non-trivial integer toroidal (row, col) shift to the G16
+    cell set across the ``grid_shape`` lattice, re-restricts the shifted cells
+    to ``shared_support`` (so the comparison stays on the geography both
+    satellites actually cover), and recomputes the coincident-cell fraction
+    against the unshifted G18 cells. A null-based p-value using the
+    ``(1 + count) / (n + 1)`` convention asks how often a co-registration of
+    the same scene would reach the observed coincidence by chance.
+
+    Interpretation: a small p-value (observed in the upper tail of the null)
+    means the two masks coincide more than shifting one of them around the
+    shared footprint would produce, i.e. beyond shared scene structure. A large
+    p-value means the observed overlap is consistent with viewing the same
+    cloud/surface field, so shared scene structure explains it.
+
+    Returns ``observed``/``null_mean``/``p_value``/``effect_size`` as NaN and
+    ``n_null = 0`` when either restricted cell set is empty (no hits to test).
+    """
+    if n_permutations < 1:
+        raise ValueError("n_permutations must be positive")
+    g16_cells = g16_cells & shared_support
+    g18_cells = g18_cells & shared_support
+    observed = _coincident_cell_fraction(g16_cells, g18_cells)
+    result: dict[str, float | int] = {
+        "observed": observed,
+        "null_mean": float("nan"),
+        "p_value": float("nan"),
+        "effect_size": float("nan"),
+        "n_null": 0,
+        "g16_hit_cells": len(g16_cells),
+        "g18_hit_cells": len(g18_cells),
+    }
+    if not np.isfinite(observed):
+        return result
+
+    n_rows, n_cols = grid_shape
+    rng = np.random.default_rng(random_state)
+    g16_rows = np.array([cell[0] for cell in g16_cells], dtype=np.int64)
+    g16_cols = np.array([cell[1] for cell in g16_cells], dtype=np.int64)
+    # Vectorized membership lookups keyed by a flattened row*n_cols + col index.
+    # A toroidal shift is a bijection on the full grid, so distinct G16 cells
+    # stay distinct after shifting; counting survivors therefore matches the
+    # size of the Python-set formulation exactly (no dedup needed). The null
+    # coincident fraction stays intersection / min(len(shifted), len(g18)).
+    grid_size = n_rows * n_cols
+    support_lookup = np.zeros(grid_size, dtype=bool)
+    for row, col in shared_support:
+        if 0 <= row < n_rows and 0 <= col < n_cols:
+            support_lookup[row * n_cols + col] = True
+    g18_lookup = np.zeros(grid_size, dtype=bool)
+    for row, col in g18_cells:
+        g18_lookup[row * n_cols + col] = True
+    g18_size = len(g18_cells)
+    null = np.empty(n_permutations, dtype=float)
+    for index in range(n_permutations):
+        # Draw a non-identity (row, col) toroidal shift; retry on (0, 0).
+        # This RNG draw order is preserved exactly from the set-based version.
+        while True:
+            row_shift = int(rng.integers(0, n_rows))
+            col_shift = int(rng.integers(0, n_cols))
+            if row_shift or col_shift:
+                break
+        shifted_rows = (g16_rows + row_shift) % n_rows
+        shifted_cols = (g16_cols + col_shift) % n_cols
+        shifted_flat = shifted_rows * n_cols + shifted_cols
+        on_support = support_lookup[shifted_flat]
+        shifted_size = int(np.count_nonzero(on_support))
+        smaller_set = min(shifted_size, g18_size)
+        if not smaller_set:
+            null[index] = float("nan")
+            continue
+        intersection = int(np.count_nonzero(g18_lookup[shifted_flat[on_support]]))
+        null[index] = intersection / smaller_set
+    finite_null = null[np.isfinite(null)]
+    if finite_null.size == 0:
+        return result
+    null_mean = float(np.mean(finite_null))
+    p_value = (1 + np.count_nonzero(finite_null >= observed)) / (finite_null.size + 1)
+    result.update({
+        "null_mean": null_mean,
+        "p_value": float(p_value),
+        "effect_size": float(observed - null_mean),
+        "n_null": int(finite_null.size),
+    })
+    return result
+
+
+def compute_coincidence_null_summary(
+    event: str,
+    event_root: str | Path,
+    alignment_rows: list[dict[str, str]],
+    *,
+    roi: tuple[float, float, float, float] = DEFAULT_ROI,
+    bin_size_deg: float = 0.05,
+    n_permutations: int = 1000,
+    random_state: int = 42,
+) -> list[dict[str, Any]]:
+    """Per-(event, band) shift-null summary of G16/G18 outlier coincidence.
+
+    Computes :func:`shift_null_coincidence` for every matched scan pair, then
+    aggregates per band: the observed mean coincident-cell fraction, the null
+    mean, an effect size (observed minus null mean), and a combined p-value
+    from the per-pair null exceedances via the ``(1 + count) / (n + 1)``
+    convention. The returned rows carry raw p-values; Benjamini-Hochberg
+    q-values across the (event, band) family are added by the caller
+    (:func:`main`) so the correction spans the whole family at once.
+    """
+    root = Path(event_root)
+    geo_cache: dict[
+        tuple[Any, ...],
+        tuple[np.ndarray, np.ndarray, np.ndarray, set[tuple[int, int]]],
+    ] = {}
+    grid_shape = _grid_shape(roi, bin_size_deg)
+    by_band: dict[str, list[dict[str, float | int]]] = {"C13": [], "C02": []}
+    for pair_index, row in enumerate(alignment_rows):
+        for band in ("C13", "C02"):
+            g16_cells, _, g16_coverage = _scan_outliers(
+                root / row[f"g16_{band.lower()}_file"],
+                geo_cache, roi, bin_size_deg,
+            )
+            g18_cells, _, g18_coverage = _scan_outliers(
+                root / row[f"g18_{band.lower()}_file"],
+                geo_cache, roi, bin_size_deg,
+            )
+            shared_support = g16_coverage & g18_coverage
+            # Decorrelate the per-pair RNG so pairs do not share a shift stream.
+            pair_result = shift_null_coincidence(
+                g16_cells, g18_cells, shared_support, grid_shape,
+                n_permutations=n_permutations,
+                random_state=random_state + pair_index,
+            )
+            by_band[band].append(pair_result)
+
+    summaries: list[dict[str, Any]] = []
+    for band, pairs in by_band.items():
+        observed = np.array([pair["observed"] for pair in pairs], dtype=float)
+        null_means = np.array([pair["null_mean"] for pair in pairs], dtype=float)
+        testable = [pair for pair in pairs if pair["n_null"] > 0]
+        # Combined exceedance count across all testable pairs' null draws.
+        total_null = sum(int(pair["n_null"]) for pair in testable)
+        total_exceed = sum(
+            int(round((pair["p_value"] * (pair["n_null"] + 1)) - 1))
+            for pair in testable
+        )
+        combined_p = (
+            (1 + total_exceed) / (total_null + 1)
+            if total_null else float("nan")
+        )
+        obs_mean = (
+            float(np.nanmean(observed)) if np.isfinite(observed).any()
+            else float("nan")
+        )
+        null_mean = (
+            float(np.nanmean(null_means)) if np.isfinite(null_means).any()
+            else float("nan")
+        )
+        summaries.append({
+            "event": event,
+            "band": band,
+            "matched_scan_pairs": len(pairs),
+            "testable_pairs": len(testable),
+            "mean_observed_coincident_fraction": obs_mean,
+            "mean_null_coincident_fraction": null_mean,
+            "effect_size": (
+                obs_mean - null_mean
+                if np.isfinite(obs_mean) and np.isfinite(null_mean)
+                else float("nan")
+            ),
+            "combined_null_p_value": combined_p,
+            "n_permutations": n_permutations,
+            "random_state": random_state,
+        })
+    return summaries
+
+
+COINCIDENCE_NULL_FIELDS = (
+    "event",
+    "band",
+    "matched_scan_pairs",
+    "testable_pairs",
+    "mean_observed_coincident_fraction",
+    "mean_null_coincident_fraction",
+    "effect_size",
+    "combined_null_p_value",
+    "fdr_q_value",
+    "n_permutations",
+    "random_state",
+)
+
+
+def _cells_to_flat(
+    cells: set[tuple[int, int]],
+    n_cols: int,
+) -> np.ndarray:
+    """Flatten a (row, col) cell set to sorted row*n_cols + col indices."""
+    if not cells:
+        return np.empty(0, dtype=np.int64)
+    flat = np.fromiter(
+        (row * n_cols + col for row, col in cells),
+        dtype=np.int64,
+        count=len(cells),
+    )
+    flat.sort()
+    return flat
+
+
+def _flat_coincident_fraction(
+    left_flat: np.ndarray,
+    right_lookup: np.ndarray,
+    right_size: int,
+) -> float:
+    """Coincident-cell fraction from a flat left index array and right lookup.
+
+    Mirrors :func:`_coincident_cell_fraction`: intersection over the smaller
+    nonempty set, NaN when either side is empty. ``right_lookup`` is a boolean
+    grid-size mask of the right cell set; ``right_size`` is its cardinality.
+    """
+    left_size = int(left_flat.size)
+    smaller_set = min(left_size, right_size)
+    if not smaller_set:
+        return float("nan")
+    intersection = int(np.count_nonzero(right_lookup[left_flat]))
+    return intersection / smaller_set
+
+
+def time_mismatch_null_coincidence(
+    g16_cell_sets: list[set[tuple[int, int]]],
+    g16_coverages: list[set[tuple[int, int]]],
+    g18_cell_sets: list[set[tuple[int, int]]],
+    g18_coverages: list[set[tuple[int, int]]],
+    grid_shape: tuple[int, int],
+    *,
+    n_permutations: int = 1000,
+    random_state: int | None = 42,
+) -> dict[str, float | int]:
+    """Time-mismatch null for simultaneous G16/G18 outlier coincidence.
+
+    The scientific question the toroidal shift-null cannot answer: do
+    *simultaneous* G16/G18 scans overlap more than *same-geography,
+    different-time* scans? Same ROI, same instruments, same viewing geography,
+    but decorrelated weather. If simultaneous pairs coincide no more than
+    time-mismatched pairs, shared static geography fully explains the overlap.
+
+    ``g16_cell_sets[i]`` / ``g18_cell_sets[i]`` are the binned outlier cells of
+    the i-th matched (true-time) scan pair, with matching per-scan ROI
+    ``*_coverages``. The observed statistic is the mean, over true-time pairs,
+    of the coincident-cell fraction on each pair's shared support. The null
+    repeatedly derranges the G18 scan order (every G16 scan i paired with a
+    G18 scan from a different time, ``perm[i] != i``), recomputing the same
+    mean coincident fraction against the appropriate shared support. The
+    p-value uses the ``(1 + count) / (n + 1)`` convention.
+
+    Interpretation: a small p-value means simultaneous pairs coincide more than
+    time-shuffled pairs over the same geography, the first thing that would
+    point beyond static scene structure (still not proof of focal-plane
+    particle hits). A large p-value means the time-mismatch null reproduces the
+    observed overlap, so shared geography explains the coincidence.
+
+    Returns NaN statistics with ``n_null = 0`` / ``n_pairs = 0`` when fewer
+    than two true-time pairs have hits on shared support (a derangement and a
+    comparison both need at least two usable pairs).
+    """
+    if n_permutations < 1:
+        raise ValueError("n_permutations must be positive")
+    n = len(g16_cell_sets)
+    if not (len(g16_coverages) == len(g18_cell_sets) == len(g18_coverages) == n):
+        raise ValueError("cell-set and coverage lists must share one length")
+    n_rows, n_cols = grid_shape
+    grid_size = n_rows * n_cols
+
+    # Precompute, per scan, the flattened hit indices and a boolean lookup, plus
+    # a boolean coverage lookup, so every pairing is a vectorized membership
+    # test rather than a Python-set intersection.
+    g16_flat = [_cells_to_flat(cells, n_cols) for cells in g16_cell_sets]
+    g18_flat = [_cells_to_flat(cells, n_cols) for cells in g18_cell_sets]
+
+    def coverage_lookup(coverage: set[tuple[int, int]]) -> np.ndarray:
+        lookup = np.zeros(grid_size, dtype=bool)
+        for row, col in coverage:
+            if 0 <= row < n_rows and 0 <= col < n_cols:
+                lookup[row * n_cols + col] = True
+        return lookup
+
+    g16_cov_lookup = [coverage_lookup(cov) for cov in g16_coverages]
+    g18_cov_lookup = [coverage_lookup(cov) for cov in g18_coverages]
+
+    def pair_fraction(i: int, j: int) -> float:
+        """Coincident fraction of G16 scan i vs G18 scan j on shared support."""
+        shared = g16_cov_lookup[i] & g18_cov_lookup[j]
+        left = g16_flat[i][shared[g16_flat[i]]]
+        right = g18_flat[j][shared[g18_flat[j]]]
+        if left.size == 0 or right.size == 0:
+            return float("nan")
+        right_lookup = np.zeros(grid_size, dtype=bool)
+        right_lookup[right] = True
+        return _flat_coincident_fraction(left, right_lookup, int(right.size))
+
+    observed_pairs = np.array(
+        [pair_fraction(i, i) for i in range(n)], dtype=float
+    )
+    usable = np.isfinite(observed_pairs)
+    n_usable = int(usable.sum())
+    result: dict[str, float | int] = {
+        "observed": float("nan"),
+        "null_mean": float("nan"),
+        "p_value": float("nan"),
+        "effect_size": float("nan"),
+        "n_null": 0,
+        "n_pairs": n_usable,
+    }
+    # A derangement over usable indices needs at least two of them.
+    if n_usable < 2:
+        return result
+    observed = float(np.nanmean(observed_pairs))
+    result["observed"] = observed
+
+    usable_idx = np.flatnonzero(usable)
+    rng = np.random.default_rng(random_state)
+    null = np.empty(n_permutations, dtype=float)
+    for index in range(n_permutations):
+        # Derange the usable G18 scans: permute until no index maps to itself,
+        # so every pairing is a genuine different-time pairing.
+        while True:
+            perm = rng.permutation(usable_idx)
+            if not np.any(perm == usable_idx):
+                break
+        fractions = np.array(
+            [pair_fraction(int(i), int(j)) for i, j in zip(usable_idx, perm)],
+            dtype=float,
+        )
+        null[index] = (
+            float(np.nanmean(fractions)) if np.isfinite(fractions).any()
+            else float("nan")
+        )
+    finite_null = null[np.isfinite(null)]
+    if finite_null.size == 0:
+        return result
+    null_mean = float(np.mean(finite_null))
+    p_value = (1 + np.count_nonzero(finite_null >= observed)) / (finite_null.size + 1)
+    result.update({
+        "null_mean": null_mean,
+        "p_value": float(p_value),
+        "effect_size": float(observed - null_mean),
+        "n_null": int(finite_null.size),
+    })
+    return result
+
+
+def compute_time_mismatch_null_summary(
+    event: str,
+    event_root: str | Path,
+    alignment_rows: list[dict[str, str]],
+    *,
+    roi: tuple[float, float, float, float] = DEFAULT_ROI,
+    bin_size_deg: float = 0.05,
+    n_permutations: int = 1000,
+    random_state: int = 42,
+) -> list[dict[str, Any]]:
+    """Per-(event, band) time-mismatch null of G16/G18 outlier coincidence.
+
+    Reads every matched scan pair's binned outlier cells (reusing
+    :func:`_scan_outliers`), then runs :func:`time_mismatch_null_coincidence`
+    once per band over all that band's pairs. The returned rows carry raw
+    p-values; Benjamini-Hochberg q-values across the (event, band) family are
+    added by the caller (:func:`main`).
+    """
+    root = Path(event_root)
+    geo_cache: dict[
+        tuple[Any, ...],
+        tuple[np.ndarray, np.ndarray, np.ndarray, set[tuple[int, int]]],
+    ] = {}
+    grid_shape = _grid_shape(roi, bin_size_deg)
+    collected: dict[str, dict[str, list[set[tuple[int, int]]]]] = {
+        band: {"g16": [], "g16_cov": [], "g18": [], "g18_cov": []}
+        for band in ("C13", "C02")
+    }
+    for row in alignment_rows:
+        for band in ("C13", "C02"):
+            g16_cells, _, g16_coverage = _scan_outliers(
+                root / row[f"g16_{band.lower()}_file"],
+                geo_cache, roi, bin_size_deg,
+            )
+            g18_cells, _, g18_coverage = _scan_outliers(
+                root / row[f"g18_{band.lower()}_file"],
+                geo_cache, roi, bin_size_deg,
+            )
+            collected[band]["g16"].append(g16_cells)
+            collected[band]["g16_cov"].append(g16_coverage)
+            collected[band]["g18"].append(g18_cells)
+            collected[band]["g18_cov"].append(g18_coverage)
+
+    summaries: list[dict[str, Any]] = []
+    for band in ("C13", "C02"):
+        store = collected[band]
+        null_result = time_mismatch_null_coincidence(
+            store["g16"], store["g16_cov"], store["g18"], store["g18_cov"],
+            grid_shape, n_permutations=n_permutations, random_state=random_state,
+        )
+        summaries.append({
+            "event": event,
+            "band": band,
+            "matched_scan_pairs": len(store["g16"]),
+            "testable_pairs": int(null_result["n_pairs"]),
+            "mean_observed_coincident_fraction": null_result["observed"],
+            "mean_null_coincident_fraction": null_result["null_mean"],
+            "effect_size": null_result["effect_size"],
+            "time_mismatch_p_value": null_result["p_value"],
+            "n_permutations": n_permutations,
+            "random_state": random_state,
+        })
+    return summaries
+
+
+TIME_MISMATCH_NULL_FIELDS = (
+    "event",
+    "band",
+    "matched_scan_pairs",
+    "testable_pairs",
+    "mean_observed_coincident_fraction",
+    "mean_null_coincident_fraction",
+    "effect_size",
+    "time_mismatch_p_value",
+    "fdr_q_value",
+    "n_permutations",
+    "random_state",
+)
+
+
+def _display_path(path: Path) -> str:
+    # Absolutize lexically without Path.resolve(): resolving would follow the
+    # data/processed symlink out to /mnt/drive2/..., which is outside
+    # PROJECT_ROOT, so relative_to() would raise and leak the mount path.
+    absolute = path if path.is_absolute() else (PROJECT_ROOT / path)
+    try:
+        return absolute.relative_to(PROJECT_ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def load_config(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
     with path.open(encoding="utf-8") as stream:
         config = yaml.safe_load(stream)
@@ -443,21 +946,115 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--bin-size-deg", type=float, default=0.05)
+    parser.add_argument(
+        "--coincidence-null",
+        action="store_true",
+        help=(
+            "Read-only: compute the G16/G18 shift-null coincidence baseline "
+            "from the existing per-event alignment manifests and write only "
+            "data/exports/experimental/g16_g18_coincidence_null.csv. Does not "
+            "regenerate or overwrite the tracked alignment/spatial baselines."
+        ),
+    )
+    parser.add_argument(
+        "--time-mismatch-null",
+        action="store_true",
+        help=(
+            "Read-only: compute the G16/G18 time-mismatch null (simultaneous "
+            "vs same-geography/different-time coincidence) from the existing "
+            "per-event alignment manifests and write only data/exports/"
+            "experimental/g16_g18_time_mismatch_null.csv. Does not regenerate "
+            "or overwrite the tracked alignment/spatial baselines."
+        ),
+    )
+    parser.add_argument("--null-permutations", type=int, default=1000)
+    parser.add_argument("--random-state", type=int, default=42)
     args = parser.parse_args(argv)
+    if args.coincidence_null and args.time_mismatch_null:
+        parser.error("--coincidence-null and --time-mismatch-null are mutually exclusive")
     if args.max_offset_minutes < 0:
         parser.error("--max-offset-minutes must be non-negative")
     if args.bin_size_deg <= 0:
         parser.error("--bin-size-deg must be positive")
+    if args.null_permutations < 1:
+        parser.error("--null-permutations must be positive")
 
     config = load_config(args.config)
     events = list(config["events"]) if args.all_events else [args.event or "event_1"]
     roi = _roi_from_config(config)
+    for event in events:
+        if event not in config["events"]:
+            parser.error(f"Event {event!r} is not configured in {args.config}")
+
+    if args.coincidence_null:
+        # Read-only path: consume existing tracked alignment manifests and
+        # write only the experimental null CSV. Never regenerate or overwrite
+        # the protected alignment / spatial-independence baselines.
+        null_rows: list[dict[str, Any]] = []
+        for event in events:
+            event_root = args.processed_root / event
+            manifest_path = args.exports_dir / f"{event}_g16_g18_alignment.csv"
+            try:
+                rows = read_alignment_manifest(manifest_path)
+            except (FileNotFoundError, ValueError) as exc:
+                parser.error(str(exc))
+            null_rows.extend(compute_coincidence_null_summary(
+                event, event_root, rows, roi=roi,
+                bin_size_deg=args.bin_size_deg,
+                n_permutations=args.null_permutations,
+                random_state=args.random_state,
+            ))
+            print(f"{event}: {len(rows)} matched scan pairs from {manifest_path}")
+        q_values = benjamini_hochberg_qvalues(
+            np.array([row["combined_null_p_value"] for row in null_rows], dtype=float)
+        )
+        for row, q_value in zip(null_rows, q_values):
+            row["fdr_q_value"] = float(q_value)
+        null_path = args.exports_dir / "experimental" / "g16_g18_coincidence_null.csv"
+        _write_csv(null_path, COINCIDENCE_NULL_FIELDS, null_rows)
+        print(
+            f"Coincidence shift-null summary: {_display_path(null_path)} "
+            f"({len(null_rows)} rows)"
+        )
+        return 0
+
+    if args.time_mismatch_null:
+        # Read-only path, same guarantees as --coincidence-null: consume the
+        # tracked manifests and write only the experimental time-mismatch CSV.
+        mismatch_rows: list[dict[str, Any]] = []
+        for event in events:
+            event_root = args.processed_root / event
+            manifest_path = args.exports_dir / f"{event}_g16_g18_alignment.csv"
+            try:
+                rows = read_alignment_manifest(manifest_path)
+            except (FileNotFoundError, ValueError) as exc:
+                parser.error(str(exc))
+            mismatch_rows.extend(compute_time_mismatch_null_summary(
+                event, event_root, rows, roi=roi,
+                bin_size_deg=args.bin_size_deg,
+                n_permutations=args.null_permutations,
+                random_state=args.random_state,
+            ))
+            print(f"{event}: {len(rows)} matched scan pairs from {manifest_path}")
+        q_values = benjamini_hochberg_qvalues(
+            np.array([row["time_mismatch_p_value"] for row in mismatch_rows], dtype=float)
+        )
+        for row, q_value in zip(mismatch_rows, q_values):
+            row["fdr_q_value"] = float(q_value)
+        mismatch_path = (
+            args.exports_dir / "experimental" / "g16_g18_time_mismatch_null.csv"
+        )
+        _write_csv(mismatch_path, TIME_MISMATCH_NULL_FIELDS, mismatch_rows)
+        print(
+            f"Time-mismatch null summary: {_display_path(mismatch_path)} "
+            f"({len(mismatch_rows)} rows)"
+        )
+        return 0
+
     tolerance = timedelta(minutes=args.max_offset_minutes)
     combined_rows: list[dict[str, str]] = []
     spatial_rows: list[dict[str, Any]] = []
     for event in events:
-        if event not in config["events"]:
-            parser.error(f"Event {event!r} is not configured in {args.config}")
         event_root = args.processed_root / event
         rows = build_alignment_rows(event_root, tolerance=tolerance)
         event_output = args.output if len(events) == 1 and args.output else (

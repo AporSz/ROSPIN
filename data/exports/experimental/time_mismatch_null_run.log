@@ -1,0 +1,7 @@
+nohup: ignoring input
+event_1: 144 matched scan pairs from /home/apor/Documents/My_Things/projects/Rospin/ROSPIN/data/exports/event_1_g16_g18_alignment.csv
+event_2: 144 matched scan pairs from /home/apor/Documents/My_Things/projects/Rospin/ROSPIN/data/exports/event_2_g16_g18_alignment.csv
+event_3: 142 matched scan pairs from /home/apor/Documents/My_Things/projects/Rospin/ROSPIN/data/exports/event_3_g16_g18_alignment.csv
+control_flare: 144 matched scan pairs from /home/apor/Documents/My_Things/projects/Rospin/ROSPIN/data/exports/control_flare_g16_g18_alignment.csv
+baseline: 144 matched scan pairs from /home/apor/Documents/My_Things/projects/Rospin/ROSPIN/data/exports/baseline_g16_g18_alignment.csv
+Time-mismatch null summary: data/exports/experimental/g16_g18_time_mismatch_null.csv (10 rows)

@@ -374,8 +374,13 @@ def _band_missing(row: dict[str, Any] | None) -> str:
 
 
 def _display_path(path: Path) -> str:
+    # Absolutize lexically without Path.resolve(): resolving would follow the
+    # data/processed and data/raw_tmp symlinks out to /mnt/drive2/..., which is
+    # outside PROJECT_ROOT, so relative_to() would raise and the display would
+    # leak the mount path instead of the repo-relative "data/processed".
+    absolute = path if path.is_absolute() else (PROJECT_ROOT / path)
     try:
-        return path.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
+        return absolute.relative_to(PROJECT_ROOT).as_posix()
     except ValueError:
         return str(path)
 
