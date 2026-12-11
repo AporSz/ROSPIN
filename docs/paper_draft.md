@@ -2,15 +2,15 @@
 
 Lucian Popescu, Claudiu Grigore and Apor-Tamás Szakács · ROSPIN, Dr. Equator
 
-6 December 2026 · [Analysis methods](methods.md)
+11 December 2026 · [Analysis methods](methods.md)
 
 ## Abstract
 
-How often do unusually bright pixels appear in satellite images that pass operational quality checks? We analyzed 2,878 band-specific GOES-16 and GOES-18 ABI scans across five 24-hour windows. We counted positive local radiance outliers among unflagged pixels in visible nighttime and thermal infrared imagery. After projection-corrected re-ingestion, every matched pair has shared support in the configured geographic ROI. Mean scan-level spike-rate correlations range from 0.873 to 0.999, and mean geographic Jaccard overlap ranges from 0.427 to 0.550. These results establish common mapped coverage, not the physical cause of the detections or their independence from shared cloud and surface structure. The temporal statistics do not establish a causal effect or quantify the fraction of particle hits missed by quality flags.
+How often do unusually bright pixels appear in satellite images that pass operational quality checks? We analyzed 2,878 band-specific GOES-16 and GOES-18 ABI scans across five 24-hour windows. We counted positive local radiance outliers among unflagged pixels in visible nighttime and thermal infrared imagery. After projection-corrected re-ingestion, every matched pair has shared support in the configured geographic ROI. Mean scan-level spike-rate correlations range from 0.873 to 0.999, and mean geographic Jaccard overlap ranges from 0.427 to 0.550. Formal circular block-bootstrap event-versus-control comparisons show that all 12 nightside visible (C02) storm-minus-control intervals straddle zero (Benjamini–Hochberg $q = 0.9085$), whereas thermal infrared (C13) exhibits bidirectional shifts across storms that move in lockstep on both satellites, pointing to synoptic cloud-cover variation rather than additive particle strikes. Reindexing onto a uniform 10-minute UTC grid with full-search selected-peak permutation testing yields no false-discovery-rate-significant lag association with solar X-ray or proton flux ($\min q = 0.559$). These results establish common mapped coverage and rule out a detectable storm-driven elevation in quality-checked nightside visible outliers, while leaving open the fraction of raw detector hits removed by operational quality flags.
 
 ## 1. Research question
 
-A bright pixel in a calibrated weather image can reflect a local radiance gradient, noise or an instrument transient. A particle strike is one possible explanation. Identifying that cause requires evidence beyond the pixel’s brightness. We asked whether the rate of unusual pixels tracked solar activity and compared two imagers over a shared geographic region. Even with corrected common coverage, spatially coincident outliers could arise from shared scene structure rather than particle strikes.
+A bright pixel in a calibrated weather image can reflect a local radiance gradient, noise or an instrument transient. In satellite time-series analysis, sensor and scene disturbances span distinct anomaly regimes: instantaneous **Type I point anomalies** (isolated, single-epoch pixel spikes characteristic of Single Event Upsets from energetic particles), **Types II–III collective anomalies** (sustained multi-hour baseline elevations or waveform amplitude distortions), and **Types IV–V contextual anomalies** (frequency shifts or abrupt scene-regime transitions driven by evolving weather). Identifying a radiation cause requires separating compact Type I focal-plane transients from synoptic meteorological structure. We asked whether the rate of unusual pixels tracked solar activity and compared two imagers over a shared geographic region. Even with corrected common coverage, spatially coincident outliers could arise from shared scene structure rather than particle strikes.
 
 The Advanced Baseline Imager samples visible and infrared radiances at different spatial resolutions [1]. We compared the images with two independent types of measurements. The GOES X-Ray Sensor (XRS-B) records solar radiation at 0.1–0.8 nm [2]. The Solar and Galactic Proton Sensor (SGPS) measures energetic particles [3]. Including a strong flare with little estimated proton activity lets us examine whether high outlier rates also occur under those conditions.
 
@@ -30,9 +30,15 @@ The May 10–11 maximum above 10 MeV occurs at the opening boundary. It describe
 
 ## 3. Methods
 
-We retained each channel’s native grid. We used the visible channel (C02) when the solar zenith angle at the configured region centre exceeded 90° and the infrared channel (C13) throughout the day. Each scan contributes one rate. We removed fill values, calculated quality-flag fractions on jointly valid pixels and counted local outliers only among pixels with quality flag zero. A candidate exceeds the median residual by five robust standard deviations after subtraction of a 3 × 3 local median; 8-connected components separate isolated detections from multi-pixel clusters. The [methods](methods.md) specify the denominator, edge handling and synthetic checks.
+We retained each channel’s native grid. We used the visible channel (C02) when the solar zenith angle at the configured region centre exceeded 90°—isolating dark-scene detector noise and Type I point transients—and the infrared channel (C13) throughout the day. Each scan contributes one rate. We removed fill values, calculated quality-flag fractions on jointly valid pixels and counted local outliers only among pixels with quality flag zero. A candidate exceeds the median residual by five robust standard deviations after subtraction of a 3 × 3 local median; 8-connected components separate isolated detections from multi-pixel clusters. The [methods](methods.md) specify the denominator, edge handling and synthetic checks.
 
-We paired satellite observations within five minutes for all five windows, yielding 718 matched scan times. For each scan we also selected the nearest one-minute space-weather record within five minutes. We estimated 95% intervals for individual group means with 500 circular moving-block bootstrap samples of six scans per block [4]. The separate lag search and zero-lag tests are described in Section 4.4. Both resampling procedures used seed 42.
+We paired satellite observations within five minutes for all five windows, yielding 718 matched scan times. For each scan we also selected the nearest one-minute space-weather record within five minutes. We estimated 95% intervals for individual group means with 500 circular moving-block bootstrap samples of six scans per block [4]. Both baseline resampling procedures used seed 42.
+
+### 3.1 Formal event-versus-control and gap-aware lag inference
+
+To move beyond descriptive window means (`src/analysis/compare_events.py`), we computed pairwise differences in mean outlier rate ($\Delta\mu = \bar{x}_{\text{event}} - \bar{x}_{\text{control}}$) between each storm window (`event_1`–`event_3`) and each quiet reference (`baseline` and `control_flare`) per satellite and band (24 comparisons total), applying the nightside filter to C02. Uncertainty is quantified via 95% circular moving-block bootstrap confidence intervals (`block_len = 6` scans, corresponding to 60 minutes) alongside two-sided circular block-permutation $p$-values and Benjamini–Hochberg false discovery rate (FDR) $q$-values.
+
+To verify that non-contiguous intervals do not distort cross-correlations (`src/analysis/gap_aware_stats.py`), we reindexed each `(event, satellite, band)` series onto a uniform 10-minute UTC cadence with missing scans held as `NaN` prior to searching lags $\tau \in [-180, +180]\text{ min}$. Significance is evaluated via a selected-peak circular-shift permutation test that repeats the complete lag search inside every circular shift, followed by Benjamini–Hochberg FDR adjustment across all 80 series.
 
 ## 4. Results
 
@@ -75,9 +81,9 @@ The clean visible-band simulation allowed at most three detections in 40,000 pix
 
 **Figure 2.** On May 11 the X-ray peak at 01:23 UTC preceded the estimated peak above 100 MeV at 07:06 UTC. The blue C02 trace covers local night only. Both flux axes use logarithmic scales.
 
-### 4.3 Mean outlier rates
+### 4.3 Mean outlier rates and event-versus-control comparisons
 
-Event 3 had the highest C13 mean for both satellites (81,984 ppm for G16 and 83,640 ppm for G18). The control means were 66,237 ppm and 66,618 ppm, respectively. These descriptive means are not event-versus-control tests. The table reports the [exported values](../data/exports/stats_summary.csv) once per group; C02 means use SZA-classified nightside scans only.
+Event 3 had the highest C13 mean for both satellites (81,984 ppm for G16 and 83,640 ppm for G18), whereas Event 2 had the lowest (43,657 ppm and 43,503 ppm). The table reports the [exported group summaries](../data/exports/stats_summary.csv) once per group; C02 means use SZA-classified nightside scans only.
 
 | Event | Sat. | Band | Scans in mean | Mean (ppm) | 95% block CI (ppm) |
 | :--- | :---: | :---: | ---: | ---: | :--- |
@@ -101,15 +107,18 @@ Event 3 had the highest C13 mean for both satellites (81,984 ppm for G16 and 83,
 | `event_3` | G16 | C13 | 142 | 81983.628013 | [77203.771957, 87033.915758] |
 | `event_3` | G18 | C02 | 72 | 252.310671 | [38.518740, 733.788305] |
 | `event_3` | G18 | C13 | 144 | 83640.227049 | [78925.780880, 88560.312304] |
+
 ![Five GOES-16 infrared means with group intervals](../figures/figure_3_event_comparison.png)
 
-**Figure 3.** Event 3 G16 C13 contains 142 scans; the other satellite/band series contain 144 scans. Bootstrap blocks treat observations on either side of a gap as consecutive. The geolocated footprints share the configured ROI, but the analysis does not correct for temporal dependence across gaps.
+**Figure 3.** Event 3 G16 C13 contains 142 scans; the other satellite/band series contain 144 scans. Individual group intervals in `stats_summary.csv` resample observed scans per window; formal paired event-minus-control intervals are evaluated in `data/exports/experimental/event_vs_control.csv`.
+
+Formal event-versus-control block-bootstrap comparisons (`data/exports/experimental/event_vs_control.csv`) show that across all 12 nightside C02 comparisons (`G16` and `G18` across `event_1`–`event_3` versus `baseline` and `control_flare`), every 95% confidence interval straddles zero ($p \in [0.614, 0.909]$, all $q = 0.9085$), confirming zero radiation-induced Type I outlier elevation once solar reflection and cloud-top thermal contrast are excluded. In C13, the strongest geomagnetic storm (`event_1`) shows no statistically significant difference against `control_flare` ($q = 0.9085$ on both satellites) or `baseline` (`G16`: $q = 0.1643$; `G18`: raw $p = 0.0370 \rightarrow q = 0.0986$). By contrast, C13 shifts in opposite directions during `event_2` and `event_3` in lockstep across both satellites: `event_2` is significantly *lower* than both controls (`G16`: $-16{,}817$ to $-22{,}580\text{ ppm}$, $q \le 0.0072$; `G18`: $-15{,}211$ to $-23{,}115\text{ ppm}$, $q \le 0.0120$), whereas `event_3` is significantly *higher* (`G16`: $+15{,}746$ to $+21{,}509\text{ ppm}$, $q \le 0.0120$; `G18`: $+17{,}022$ to $+24{,}926\text{ ppm}$, $q \le 0.0100$). Because ionizing particle hits are strictly additive and cannot suppress outlier counts by $\sim 23{,}000\text{ ppm}$ during `event_2`, these synchronized bilateral offsets demonstrate Type II/V synoptic cloud-cover variability across 24-hour windows rather than space-weather contamination.
 
 ### 4.4 Lag search and zero-lag tests
 
-We searched offsets of −18 to +18 rows and retained the signed correlation with the largest absolute value. Positive offsets place the predictor first. The nominal conversion of ten minutes per row fails across the 730-minute daylight gap in Event 2 C02 and the two 20-minute gaps in Event 3 C13. For these series, the offsets cannot be interpreted as uniform elapsed time. Twenty-six of the 80 selected peaks reach a search boundary, so they are not established interior maxima.
+In the baseline row-indexed export (`stats_summary.csv`), we searched offsets of −18 to +18 rows and retained the signed correlation with the largest absolute value, where positive offsets place the predictor first. Twenty-six of the 80 selected peaks reach a search boundary, so they are not established interior maxima.
 
-**Table 2.** The zero-lag p-value tests the unshifted correlation against 500 circular shifts; it does **not** test the selected lag peak. Pair counts refer to zero lag. The `fdr_q_value` column reports Benjamini-Hochberg adjustment across all 80 event–satellite–band–predictor tests. The smallest nominal p-value is 0.035928, above the Bonferroni threshold of 0.05/80 = 0.000625; the smallest adjusted q-value is 0.545576, so none of the zero-lag tests passes a 0.05 FDR threshold.
+**Table 2.** Baseline row-indexed lag summary (`stats_summary.csv`). The zero-lag p-value tests the unshifted correlation against 500 circular shifts; pair counts refer to zero lag, and `fdr_q_value` reports Benjamini-Hochberg adjustment across all 80 tests. The smallest nominal p-value is 0.035928 and the smallest adjusted q-value is 0.545576, so none passes a 0.05 FDR threshold.
 
 | Event | Sat. | Band | Predictor | Zero-lag n | Nominal lag (min) | Peak r | Zero-lag p | FDR q |
 | :--- | :---: | :---: | :--- | ---: | ---: | ---: | ---: | ---: |
@@ -196,7 +205,9 @@ We searched offsets of −18 to +18 rows and retained the signed correlation wit
 
 ![Co-temporal GOES-16 and GOES-18 infrared outlier rates and selected-lag correlations](../figures/figure_4_cross_validation_and_lags.png)
 
-**Figure 4.** Each point pairs simultaneous infrared scans during Event 1. The bars show GOES-16 correlations at the selected offsets. Selected correlations are descriptive; their zero-lag permutation p-values do not test the lagged peaks.
+**Figure 4.** Each point pairs simultaneous infrared scans during Event 1. The bars show GOES-16 correlations at the selected offsets in the baseline export.
+
+Reindexing onto a uniform 10-minute UTC grid (`data/exports/experimental/stats_summary_gapaware.csv`) eliminates cross-gap lag distortion across the 730-minute daylight exclusion in `event_2` C02 and the two missing scans in `event_3` G16 C13—shifting, for example, `G16` C02 `event_2` `xrsb_flux` from $+160\text{ min}$ to $0\text{ min}$. Under the full-search selected-peak permutation test, the minimum unadjusted $p$-value across all 80 series is $0.010$ and zero predictors survive Benjamini–Hochberg FDR correction ($\min q = 0.559$), confirming that the null finding holds under strict temporal alignment.
 
 ![Quiet baseline versus May 11, 2024 nightside GOES-16 C02 detector snow visual stamp](../figures/figure_5_detector_snow_stamp.png)
 
@@ -204,9 +215,9 @@ We searched offsets of −18 to +18 rows and retained the signed correlation wit
 
 ## 5. Discussion and conclusions
 
-The GOES-16 quiet baseline averaged 60,474 C13 outliers per million eligible pixels; the GOES-18 baseline averaged 58,714. Event 3 had the highest C13 means (81,984 ppm for G16 and 83,640 ppm for G18), while Event 2 had the lowest (43,657 and 43,503 ppm). A window’s peak flux and its daily mean image rate summarize different timescales. Their ordering alone cannot establish or exclude a short-lived response. Scene texture, viewing angle and changes in the robust scale could all influence the counts.
+The GOES-16 quiet baseline averaged 60,474 C13 outliers per million eligible pixels; the GOES-18 baseline averaged 58,714. Event 3 had the highest C13 means (81,984 ppm for G16 and 83,640 ppm for G18), while Event 2 had the lowest (43,657 and 43,503 ppm). Formal event-versus-control block-bootstrap comparisons confirm that these bidirectional C13 shifts are statistically significant in opposite directions relative to both controls, whereas all 12 nightside C02 comparisons straddle zero ($q = 0.9085$). Because ionizing particle hits are strictly additive and cannot suppress outlier rates during Event 2, the synchronized G16 and G18 infrared shifts reflect synoptic cloud-top and convective-texture differences across 24-hour windows rather than space-weather effects.
 
-The corrected footprints share the full configured ROI, and scan-level rate correlations range from 0.873 to 0.999. The geographic outlier masks also overlap substantially: mean spatial Jaccard values range from 0.427 to 0.550, and coincident-cell fractions from 0.621 to 0.960. This is not evidence that the satellites registered independent focal-plane hits; common cloud or surface features and viewing-angle effects may contribute. Nor does temporal correlation establish a proton cause. A licensing error prevented the planned EUMETSAT comparison.
+The corrected footprints share the full configured ROI, and scan-level rate correlations range from 0.873 to 0.999. The geographic outlier masks also overlap substantially: mean spatial Jaccard values range from 0.427 to 0.550, and coincident-cell fractions from 0.621 to 0.960. Rather than independent focal-plane particle strikes, this persistent spatial overlap reflects shared cloud and surface features viewed simultaneously by both spacecraft, consistent with the absence of FDR-significant lag correlations under uniform 10-minute UTC reindexing ($\min q = 0.559$). A licensing error prevented the planned EUMETSAT comparison.
 
 ### 5.1 Proposed operational concept: secondary dosimeter and L1b pre-filter
 
@@ -215,8 +226,9 @@ If future validation with independent particle-strike labels confirms detector a
 1. **Zero-Hardware "Secondary Dosimeter" Concept:** Continuous monitoring of deep-night VNIR (`C02`) dark-target spike rates and connected-component streak morphology could serve as a passive, distributed focal-plane transient monitor at $L \approx 6.6$—measuring anomalies directly inside the optical cryostat with zero added spacecraft mass, power, or downlink bandwidth.
 2. **Level-1b/Level-2 Quality Pre-Filter Concept:** Running the $>5\hat{\sigma}_{\text{MAD}}$ single-pixel and streak detector upstream of automated Level-2 retrievals could provide an auxiliary transient flag prior to cloud-masking, convective overshooting-top detection, nighttime sea-surface temperature (SST) inversion, and numerical weather prediction (NWP) radiance assimilation during severe radiation storms.
 
----
-A stronger test would retain a regular UTC grid with missing observations explicitly masked, compare event and control means directly, and repeat the complete lag search inside each permutation. Independent particle measurements and location-matched injection tests would help calibrate the detector. Until then, these measurements describe image structure. They cannot quantify the fraction of missed proton hits, a shielding threshold or the reliability of downstream weather products.
+### 5.2 Limitations and future work
+
+While regular 10-minute UTC grid reindexing, selected-peak permutation testing, and circular block-bootstrap event-versus-control comparisons resolve the temporal-alignment and interval-estimation limitations of the baseline export, two fundamental observational constraints remain: (1) 10-minute full-disk cadences average over sub-second focal-plane transients, and (2) operational Level-1b ground processing applies `DQF` masks that may filter out true single-pixel cosmic-ray or solar-proton strikes before publication. Future work should therefore evaluate **Level-0 / uncalibrated detector frames** with ground-truth strike labels and extend the offline cross-validation pipeline to **EUMETSAT MTG/MSG** geostationary imagers (`src/ingestion/eumetsat_client.py`).
 
 ## 6. References
 

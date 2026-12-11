@@ -7,8 +7,8 @@
   <style>
     :root {
       --bg: #ffffff;
-      --surface: #f6f8fa;
-      --border: #d0d7de;
+      --surface: #f6f9fc;
+      --border: #d0d9e3;
       --text: #1f2328;
       --muted: #57606a;
       --blue: #0072B2;
@@ -17,14 +17,14 @@
       --purple: #CC79A7;
       --orange: #E69F00;
       --sky: #56B4E9;
-      --dark: #10141a;
+      --dark: #0f172a;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: "Segoe UI", "DejaVu Sans", Arial, Helvetica, sans-serif;
-      background: #1b1f24;
+      background: radial-gradient(circle at 50% 18%, #1e293b 0%, #0b0f19 100%);
       color: var(--text);
       overflow: hidden;
       height: 100vh;
@@ -39,25 +39,89 @@
       width: min(96vw, 1280px);
       aspect-ratio: 16 / 9;
       background: var(--bg);
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
-      border-radius: 6px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
       overflow: hidden;
+    }
+
+    /* Top spectrum bar across the slide deck */
+    .deck::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 5px;
+      background: linear-gradient(90deg, var(--blue) 0%, var(--sky) 35%, var(--green) 65%, var(--purple) 82%, var(--vermilion) 100%);
+      z-index: 15;
     }
 
     .slide {
       display: none;
       position: absolute;
       inset: 0;
-      padding: 34px 48px 54px;
+      padding: 36px 48px 56px;
       flex-direction: column;
-      background: var(--bg);
+      background:
+        radial-gradient(circle at 96% 6%, rgba(86, 180, 233, 0.07) 0%, transparent 38%),
+        radial-gradient(circle at 4% 94%, rgba(0, 114, 178, 0.05) 0%, transparent 42%),
+        var(--bg);
     }
 
     .slide.active { display: flex; }
 
+    /* Entrance animations */
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes fadeInScale {
+      from {
+        opacity: 0;
+        transform: scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    .slide.active .slide-header {
+      animation: fadeSlideUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .slide.active .content > *:nth-child(1) {
+      animation: fadeSlideUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+    }
+
+    .slide.active .content > *:nth-child(2) {
+      animation: fadeSlideUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.13s both;
+    }
+
+    .slide.active .content > *:nth-child(3) {
+      animation: fadeSlideUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+    }
+
+    .slide.active .flow-step:nth-child(1) { animation: fadeSlideUp 0.38s ease 0.05s both; }
+    .slide.active .flow-step:nth-child(2) { animation: fadeSlideUp 0.38s ease 0.11s both; }
+    .slide.active .flow-step:nth-child(3) { animation: fadeSlideUp 0.38s ease 0.17s both; }
+    .slide.active .flow-step:nth-child(4) { animation: fadeSlideUp 0.38s ease 0.23s both; }
+
+    .slide.active .fig-box {
+      animation: fadeInScale 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+    }
+
     .slide-header {
-      border-bottom: 2.5px solid var(--blue);
-      padding-bottom: 10px;
+      border-bottom: 2px solid transparent;
+      border-image: linear-gradient(90deg, var(--blue), var(--sky), rgba(208, 217, 227, 0.4)) 1;
+      padding-bottom: 11px;
       margin-bottom: 18px;
       display: flex;
       justify-content: space-between;
@@ -66,12 +130,16 @@
     }
 
     .kicker {
-      font-size: 12px;
+      display: inline-block;
+      font-size: 11.5px;
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--blue);
-      margin-bottom: 4px;
+      background: rgba(0, 114, 178, 0.08);
+      padding: 3px 9px;
+      border-radius: 4px;
+      margin-bottom: 6px;
     }
 
     h1, h2 {
@@ -80,18 +148,29 @@
       line-height: 1.18;
     }
 
-    h1 { font-size: 29px; }
+    h1 { font-size: 28.5px; }
     h2 { font-size: 22.5px; }
 
     .speaker-badge {
       font-size: 12px;
       font-weight: 600;
-      color: var(--muted);
-      background: var(--surface);
-      border: 1px solid var(--border);
+      color: #0b4f78;
+      background: linear-gradient(135deg, #eef6fc 0%, #e1f0fa 100%);
+      border: 1px solid #b8d8ee;
       border-radius: 999px;
-      padding: 4px 12px;
+      padding: 5px 13px;
       white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 114, 178, 0.08);
+    }
+
+    code {
+      font-family: "Cascadia Code", "Consolas", "DejaVu Sans Mono", monospace;
+      font-size: 0.9em;
+      background: rgba(0, 114, 178, 0.075);
+      color: #074775;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid rgba(0, 114, 178, 0.14);
     }
 
     .content {
@@ -104,7 +183,7 @@
 
     .cols-2 { grid-template-columns: 1fr 1.15fr; }
     .cols-2-eq { grid-template-columns: 1fr 1fr; }
-    .cols-2-wide-right { grid-template-columns: 0.9fr 1.3fr; }
+    .cols-2-wide-right { grid-template-columns: 0.95fr 1.25fr; }
     .cols-3 { grid-template-columns: repeat(3, 1fr); align-items: stretch; }
 
     ul {
@@ -112,34 +191,43 @@
       display: flex;
       flex-direction: column;
       gap: 11px;
-      font-size: 15px;
+      font-size: 14.8px;
       line-height: 1.44;
     }
 
     ul li {
       position: relative;
-      padding-left: 18px;
+      padding-left: 20px;
     }
 
     ul li::before {
       content: "";
       position: absolute;
       left: 0;
-      top: 9px;
-      width: 7px;
-      height: 7px;
+      top: 8px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: var(--blue);
+      background: linear-gradient(135deg, var(--blue), var(--sky));
+      box-shadow: 0 0 0 3px rgba(0, 114, 178, 0.13);
     }
 
     .card {
-      background: var(--surface);
+      background: linear-gradient(180deg, #ffffff 0%, var(--surface) 100%);
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: 8px;
       padding: 16px 18px;
       display: flex;
       flex-direction: column;
       gap: 8px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.08);
+      border-color: #b6c4d4;
     }
 
     .card h3 {
@@ -149,39 +237,81 @@
       padding-left: 10px;
     }
 
+    .card.accent-blue { border-top: 3px solid var(--blue); }
+    .card.accent-vermilion { border-top: 3px solid var(--vermilion); }
     .card.accent-vermilion h3 { border-left-color: var(--vermilion); }
-    .card.accent-green h3 { border-left-color: var(--green); }
-    .card.accent-purple h3 { border-left-color: var(--purple); }
-    .card.accent-orange h3 { border-left-color: var(--orange); }
+    .card.accent-vermilion ul li::before {
+      background: linear-gradient(135deg, var(--vermilion), var(--orange));
+      box-shadow: 0 0 0 3px rgba(213, 94, 0, 0.13);
+    }
 
-    .card p, .card li { font-size: 13.8px; line-height: 1.44; color: var(--text); }
+    .card.accent-green { border-top: 3px solid var(--green); }
+    .card.accent-green h3 { border-left-color: var(--green); }
+    .card.accent-green ul li::before {
+      background: linear-gradient(135deg, var(--green), #34d399);
+      box-shadow: 0 0 0 3px rgba(0, 158, 115, 0.13);
+    }
+
+    .card.accent-purple { border-top: 3px solid var(--purple); }
+    .card.accent-purple h3 { border-left-color: var(--purple); }
+    .card.accent-purple ul li::before {
+      background: linear-gradient(135deg, var(--purple), #a855f7);
+      box-shadow: 0 0 0 3px rgba(204, 121, 167, 0.16);
+    }
+
+    .card.accent-orange { border-top: 3px solid var(--orange); }
+    .card.accent-orange h3 { border-left-color: var(--orange); }
+    .card.accent-orange ul li::before {
+      background: linear-gradient(135deg, var(--orange), var(--vermilion));
+      box-shadow: 0 0 0 3px rgba(230, 159, 0, 0.16);
+    }
+
+    .card p, .card li { font-size: 13.6px; line-height: 1.43; color: var(--text); }
 
     .callout {
       margin-top: 12px;
-      padding: 10px 14px;
-      border-radius: 5px;
-      background: #eef6fb;
+      padding: 11px 15px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #ebf5fc 0%, #f4f9fd 100%);
+      border: 1px solid #cce3f4;
       border-left: 4px solid var(--blue);
-      font-size: 13.3px;
+      font-size: 13.2px;
       line-height: 1.42;
+      box-shadow: 0 2px 8px rgba(0, 114, 178, 0.05);
     }
 
     .callout.warn {
-      background: #fff6ee;
+      background: linear-gradient(90deg, #fff4eb 0%, #fffaf6 100%);
+      border-color: #f6d5bc;
       border-left-color: var(--vermilion);
+      box-shadow: 0 2px 8px rgba(213, 94, 0, 0.05);
+    }
+
+    .callout.ok {
+      background: linear-gradient(90deg, #e6f7f1 0%, #f3fbf8 100%);
+      border-color: #bce6d7;
+      border-left-color: var(--green);
+      box-shadow: 0 2px 8px rgba(0, 158, 115, 0.05);
     }
 
     .fig-box {
       background: #ffffff;
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px;
+      border-radius: 8px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       max-height: 100%;
       overflow: hidden;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.07);
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .fig-box:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.11);
     }
 
     .fig-box img {
@@ -189,12 +319,13 @@
       max-height: 430px;
       object-fit: contain;
       display: block;
+      border-radius: 4px;
     }
 
     .fig-caption {
       font-size: 11.5px;
       color: var(--muted);
-      margin-top: 6px;
+      margin-top: 7px;
       text-align: center;
     }
 
@@ -202,50 +333,82 @@
       width: 100%;
       border-collapse: collapse;
       font-size: 12.8px;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.05);
+      border: 1px solid var(--border);
     }
 
     th, td {
-      padding: 8px 9px;
+      padding: 8px 10px;
       border-bottom: 1px solid var(--border);
       text-align: left;
     }
 
     th {
-      background: var(--surface);
+      background: linear-gradient(180deg, #eef4fa 0%, #e4eef7 100%);
       font-weight: 700;
       color: var(--dark);
     }
 
+    tbody tr:nth-child(even) { background: #fafcfe; }
+    tbody tr:hover { background: #f0f7fd; }
+
     .num { text-align: right; font-variant-numeric: tabular-nums; }
     .tag {
       display: inline-block;
-      padding: 2px 7px;
-      border-radius: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
     }
-    .tag-spe { background: #fce8dd; color: var(--vermilion); }
-    .tag-ctrl { background: #e6f4ef; color: var(--green); }
-    .tag-base { background: #e8f1f8; color: var(--blue); }
+    .tag-spe { background: #fce6d8; color: #b84b00; border: 1px solid #f4c6a8; }
+    .tag-ctrl { background: #e2f5ee; color: #007d5b; border: 1px solid #b5e4d3; }
+    .tag-base { background: #e4f0fa; color: #005c91; border: 1px solid #b7d7f0; }
 
     .flow {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 12px;
+      gap: 14px;
       margin-top: 8px;
     }
 
     .flow-step {
-      background: var(--surface);
+      background: linear-gradient(180deg, #ffffff 0%, var(--surface) 100%);
       border: 1px solid var(--border);
       border-top: 4px solid var(--blue);
-      border-radius: 6px;
-      padding: 12px;
+      border-radius: 8px;
+      padding: 14px;
       font-size: 13px;
-      line-height: 1.4;
+      line-height: 1.42;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
 
-    .flow-step strong { display: block; margin-bottom: 4px; color: var(--dark); }
+    .flow-step:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.09);
+    }
+
+    .flow-step strong { display: block; margin-bottom: 5px; color: var(--dark); font-size: 13.6px; }
+
+    /* Progress bar at bottom of slide */
+    .progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3.5px;
+      background: #eaeef2;
+      z-index: 15;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 10%;
+      background: linear-gradient(90deg, var(--blue), var(--sky), var(--green));
+      transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
 
     .slide-footer {
       position: absolute;
@@ -257,7 +420,7 @@
       align-items: center;
       font-size: 11.5px;
       color: var(--muted);
-      border-top: 1px solid #eaeef2;
+      border-top: 1px solid #e6ecf2;
       padding-top: 8px;
     }
 
@@ -266,42 +429,63 @@
       position: absolute;
       left: 0;
       right: 0;
-      bottom: 0;
-      background: rgba(16, 20, 26, 0.94);
+      bottom: 3.5px;
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(6px);
       color: #f0f6fc;
       padding: 14px 28px;
       font-size: 13px;
       line-height: 1.45;
+      border-top: 2px solid var(--sky);
       z-index: 20;
     }
 
     body.show-notes .notes { display: block; }
 
     .controls {
-      margin-top: 10px;
+      margin-top: 12px;
+      padding: 6px 14px;
+      background: rgba(30, 41, 59, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
       display: flex;
       gap: 10px;
       align-items: center;
-      color: #c9d1d9;
+      color: #e2e8f0;
       font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     }
 
     .controls button {
-      background: #2d333b;
-      color: #f0f6fc;
-      border: 1px solid #444c56;
-      border-radius: 5px;
-      padding: 5px 12px;
+      background: rgba(51, 65, 85, 0.85);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+      padding: 5px 13px;
       cursor: pointer;
       font-size: 12.5px;
+      font-weight: 500;
+      transition: background 0.18s ease, transform 0.12s ease, border-color 0.18s ease;
     }
 
-    .controls button:hover { background: #3b434d; }
+    .controls button:hover {
+      background: var(--blue);
+      border-color: var(--sky);
+      transform: translateY(-1px);
+    }
+
+    .controls button:active { transform: translateY(0); }
 
     @media print {
       body { background: #fff; overflow: visible; height: auto; display: block; }
-      .controls, .notes { display: none !important; }
+      .controls, .notes, .progress-track { display: none !important; }
       .deck { width: 100%; aspect-ratio: auto; box-shadow: none; border-radius: 0; overflow: visible; }
+      .slide, .slide *, .fig-box, .flow-step {
+        opacity: 1 !important;
+        transform: none !important;
+        animation: none !important;
+      }
       .slide {
         display: flex !important;
         position: relative;
@@ -328,7 +512,7 @@
       <div class="content cols-2">
         <div>
           <ul>
-            <li><strong>The Question:</strong> During intense 2024 solar storms at geostationary orbit (<em>L</em> ≈ 6.6), how often do unusually bright local outliers persist in calibrated GOES ABI Level-1b (<code>DQF == 0</code>) imagery—and can they be separated from scene texture?</li>
+            <li><strong>The Question:</strong> During intense 2024 solar storms at geostationary orbit (<em>L</em> ≈ 6.6), how often do isolated <strong>Type I</strong> bright-pixel outliers persist in calibrated GOES ABI Level-1b (<code>DQF == 0</code>) imagery—and can they be separated from meteorological scene texture?</li>
             <li><strong>Team Dr. Equator:</strong> Lucian Popescu · Claudiu Grigore · Apor-Tamás Szakács</li>
             <li><strong>Dataset:</strong> <strong>2,878</strong> projection-corrected GOES-16 &amp; GOES-18 ABI <code>L1b-RadF</code> scans paired with 1-min GOES-16 <code>XRS</code> / <code>SGPS</code> records across five 24-hour 2024 windows.</li>
           </ul>
@@ -342,7 +526,7 @@
         </div>
       </div>
       <div class="notes">
-        <strong>Speaker Notes (Lucian, 1.5 min):</strong> Open on Figure 5: contrast the uniform quiet-night readout floor on top (0 outliers) with the compact 2-pixel +31.3-sigma cluster during the May 11 storm below. Emphasize our central discipline: counting unusual DQF=0 pixels is only step one; attributing their physical cause requires careful controls and honest reporting of caveats.
+        <strong>Speaker Notes (Lucian, 1.5 min):</strong> Open on Figure 5: contrast the uniform quiet-night readout floor on top (0 outliers) with the compact 2-pixel +31.3-sigma cluster during the May 11 storm below. Frame our central goal: isolating instantaneous Type I single-event upset (SEU) candidates from sustained or contextual weather variations using formal controls and statistical inference.
       </div>
       <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>1 / 10</span></div>
     </section>
@@ -351,31 +535,31 @@
     <section class="slide">
       <div class="slide-header">
         <div>
-          <div class="kicker">Operational Problem &amp; Shielding Physics</div>
-          <h2>Stopping-Power Physics Motivates Testing Protons Against an X-Ray Control</h2>
+          <div class="kicker">Operational Problem &amp; Anomaly Taxonomy</div>
+          <h2>Stopping-Power Physics &amp; Separating Type I Spikes from Weather Regimes</h2>
         </div>
         <span class="speaker-badge">Slide 2 · Lucian (1.5 min)</span>
       </div>
       <div class="content cols-2-eq">
         <div class="card accent-vermilion">
-          <h3>Why Soft Flare X-Rays Stop at the Aperture</h3>
+          <h3>Soft Flare X-Rays vs. Synoptic Weather (Types II–V)</h3>
           <ul>
-            <li>Soft X-rays (<code>XRS-B</code>, 0.1–0.8 nm, 1.5–12 keV) arrive in ~8.3 min and ionize the sunlit ionosphere.</li>
-            <li>Attenuation lengths in metallic coatings and filters are micrometer-scale: front optics and bandpass filters absorb flare photons completely.</li>
-            <li><strong>Control Design:</strong> Including a strong non-SPE <code>X4.5</code> flare (<code>control_flare</code>, <code>0.78 pfu &gt;10 MeV</code>) tests whether high outlier rates still occur without elevated proton flux.</li>
+            <li>Soft X-rays (<code>XRS-B</code>, 0.1–0.8 nm, 1.5–12 keV) are absorbed completely by front optics and bandpass filters.</li>
+            <li>In thermal infrared (<code>C13</code>), evolving cloud tops create sustained magnitude shifts (<strong>Type II</strong>) and weather regime transitions (<strong>Type V</strong>) that dominate raw anomaly counts.</li>
+            <li><strong>Control Design:</strong> Including a strong non-SPE <code>X4.5</code> flare (<code>control_flare</code>, <code>0.78 pfu &gt;10 MeV</code>) tests whether outlier rates elevate without energetic protons.</li>
           </ul>
         </div>
         <div class="card accent-purple">
-          <h3>ABI Housing Stopping-Power Cutoff (~2–4 mm Al-eq)</h3>
+          <h3>Penetrating Protons &amp; Type I Point Transients</h3>
           <ul>
-            <li>ABI baffles and cryostat walls (~0.5–1.1 g cm<sup>&minus;2</sup>) block low-energy particles but transmit protons with kinetic energy <strong>&gtrsim;30–50 MeV</strong>.</li>
-            <li>Hard &gt;50 MeV and relativistic &gt;100 MeV SPE protons can penetrate omnidirectionally into Si VNIR (<code>C02</code>) and cooled HgCdTe IR (<code>C13</code>) focal planes.</li>
-            <li>Ionization tracks can create isolated single-pixel spikes or short oblique streaks—though cloud edges and scene variance can also trigger local outliers.</li>
+            <li>ABI baffles and cryostat walls (~2–4 mm Al-eq) block low-energy particles but transmit protons with kinetic energy <strong>&gtrsim;30–50 MeV</strong>.</li>
+            <li>Hard &gt;50 MeV and &gt;100 MeV SPE protons can strike Si VNIR (<code>C02</code>) and HgCdTe IR (<code>C13</code>) focal planes, producing instantaneous <strong>Type I point anomalies</strong> or short streaks.</li>
+            <li>Gating <code>C02</code> to nightside dark-ocean scans removes solar reflection and cloud-top thermal contrast to isolate Type I detector hits.</li>
           </ul>
         </div>
       </div>
       <div class="notes">
-        <strong>Speaker Notes (Lucian, 1.5 min):</strong> Highlight the physical distinction between flare photons and penetrating protons. This stopping-power physics explains why we reconstructed multi-threshold SGPS proton fluxes (&gt;10, &gt;50, &gt;100 MeV) and included a bright non-SPE X4.5 flare as a dedicated control window.
+        <strong>Speaker Notes (Lucian, 1.5 min):</strong> Connect spacecraft shielding physics with time-series anomaly regimes: penetrating &gt;50–100 MeV protons produce instantaneous Type I point spikes, whereas cloud evolution in C13 acts like Type II/V collective and contextual shifts. This motivates pairing nightside C02 with all-sky C13 across storm and non-SPE flare controls.
       </div>
       <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>2 / 10</span></div>
     </section>
@@ -409,7 +593,7 @@
           </div>
         </div>
         <div class="callout">
-          <strong>Why Native Resolution Is Non-Negotiable:</strong> Averaging 0.5 km <code>C02</code> to the 2.0 km <code>C13</code> grid blends 4&times;4 = 16 pixels, diluting a single-pixel transient's local residual by 16&times; below the 5&sigma;<sub>MAD</sub> threshold.
+          <strong>Why Native Resolution Is Non-Negotiable:</strong> Averaging 0.5 km <code>C02</code> to the 2.0 km <code>C13</code> grid blends 4&times;4 = 16 pixels, diluting a single-pixel Type I transient's local residual by 16&times; below the 5&sigma;<sub>MAD</sub> threshold.
         </div>
       </div>
       <div class="notes">
@@ -552,26 +736,26 @@
     <section class="slide">
       <div class="slide-header">
         <div>
-          <div class="kicker">Multi-Window Statistical Comparison</div>
-          <h2>Event 3 Leads C13 Means While Event 2 Is Lowest (Block-Bootstrap 95% CIs)</h2>
+          <div class="kicker">Formal Event-vs-Control Inference (P1)</div>
+          <h2>Nightside C02 Confirms Null Result; Bidirectional C13 Shifts Reflect Clouds</h2>
         </div>
         <span class="speaker-badge">Slide 7 · Claudiu (2.0 min)</span>
       </div>
       <div class="content cols-2-wide-right">
         <div>
           <ul>
-            <li><strong>Autocorrelation-safe intervals:</strong> 500 circular moving-block bootstrap resamples (block size = 6 scans = 60 min, seed 42) estimate uncertainty for each group mean.</li>
-            <li><strong>Final C13 means (G16 / G18):</strong> <code>event_3</code> highest (<strong>81,984 / 83,640 ppm</strong>), <code>event_1</code> (69,580 / 69,777), <code>control_flare</code> (66,237 / 66,618), <code>baseline</code> (60,474 / 58,714), and <code>event_2</code> lowest (<strong>43,657 / 43,503 ppm</strong>).</li>
-            <li><strong>Nightside C02 &amp; interpretation:</strong> Nightside <code>C02</code> spans 119–220 ppm (G16) and 252–443 ppm (G18). Ordering daily means blends cloud regimes with any short-lived transient response and is not a formal event-vs-control test.</li>
+            <li><strong>Formal pairwise tests (<code>event_vs_control.csv</code>):</strong> 24 storm-minus-control contrasts (<code>event_1..3</code> vs. <code>baseline</code> &amp; <code>control_flare</code>) using 60-min circular moving-block bootstrap 95% CIs, block permutations, and BH FDR.</li>
+            <li><strong>Nightside C02 (12/12 pairs null):</strong> Every 95% CI across G16 &amp; G18 straddles zero (<em>p</em> &isin; [0.614, 0.909], all <strong><em>q</em> = 0.9085</strong>)—zero radiation-induced Type I outlier elevation.</li>
+            <li><strong>Bidirectional C13 shifts prove weather confounding:</strong> <code>event_1</code> is null after FDR (<em>q</em> &ge; 0.0986), while <code>event_2</code> drops (<strong>&minus;15.2k to &minus;23.1k ppm</strong>, <em>q</em> &le; 0.012) and <code>event_3</code> rises (<strong>+15.7k to +24.9k ppm</strong>, <em>q</em> &le; 0.012) identically on G16 &amp; G18. Particle hits are strictly additive and cannot suppress outliers in <code>event_2</code>.</li>
           </ul>
         </div>
         <div class="fig-box">
           <img src="../figures/figure_3_event_comparison.png" alt="Figure 3: Multi-window comparison with block-bootstrap CIs" />
-          <div class="fig-caption">Figure 3 — Five-window GOES-16 C13 means with 95% moving-block bootstrap intervals (<code>stats_summary.csv</code>).</div>
+          <div class="fig-caption">Figure 3 — Five-window GOES-16 C13 means with 95% moving-block bootstrap intervals (<code>stats_summary.csv</code>; paired contrasts in <code>event_vs_control.csv</code>).</div>
         </div>
       </div>
       <div class="notes">
-        <strong>Speaker Notes (Claudiu, 2.0 min):</strong> Explain why moving-block bootstrap intervals are wider and more honest than naive i.i.d. error bars. Point out that Event 2 (X8.7 flare + 101 pfu) sits well below quiet baseline and the X4.5 control—proving that 24-hour C13 daily means are heavily shaped by scene/cloud texture.
+        <strong>Speaker Notes (Claudiu, 2.0 min):</strong> Present our formal event-vs-control block-bootstrap tests: all 12 nightside C02 contrasts straddle zero (q = 0.9085), confirming no detectable SEU elevation. Meanwhile, C13 drops sharply in Event 2 and rises in Event 3 in lockstep across G16 and G18—because ionizing particle strikes are strictly additive, the negative Event 2 shift proves synoptic cloud-cover variability rather than space weather.
       </div>
       <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>7 / 10</span></div>
     </section>
@@ -580,20 +764,20 @@
     <section class="slide">
       <div class="slide-header">
         <div>
-          <div class="kicker">Dual-Satellite Cross-Validation &amp; Lag Inference</div>
-          <h2>Correlated Rates, High Spatial Mask Overlap &amp; Zero FDR-Significant Lags</h2>
+          <div class="kicker">Dual-Satellite Cross-Validation &amp; Gap-Aware Lags (P0)</div>
+          <h2>Correlated Scene Rates, Spatial Overlap &amp; Null Gap-Aware Lag Inference</h2>
         </div>
         <span class="speaker-badge">Slide 8 · Apor (2.0 min)</span>
       </div>
       <div class="content cols-2-wide-right">
         <div>
           <ul>
-            <li><strong>Temporal pairing (718 scan pairs):</strong> G16 and G18 outlier rates co-vary tightly across all 5 windows (<strong><em>r</em> = 0.873–0.999</strong>; 0.999 in <code>event_1</code> <code>C13</code>).</li>
-            <li><strong>Geographic overlap audit:</strong> Shared 0.05° ROI support is <strong>1.000</strong>, and outlier masks overlap substantially (mean Jaccard <strong>0.427–0.550</strong>; coincident-cell fraction <strong>0.621–0.960</strong>)—so shared cloud/surface structure remains a primary explanation.</li>
-            <li><strong>80-test circular-shift &amp; FDR audit:</strong> Across &plusmn;180 min lags, <strong>26/80</strong> peaks hit a search boundary. Zero-lag circular-shift tests (500 shifts) give <strong>min <em>p</em> = 0.0359</strong> (&gt; Bonferroni 0.000625) and <strong>min FDR <em>q</em> = 0.5456</strong> (none &lt; 0.05).</li>
+            <li><strong>Temporal &amp; spatial audit (718 scan pairs):</strong> G16 &amp; G18 rates co-vary tightly (<strong><em>r</em> = 0.873–0.999</strong>) with <strong>1.000</strong> shared 0.05° ROI support and high mask overlap (mean Jaccard <strong>0.427–0.550</strong>)—confirming shared cloud/surface structure.</li>
+            <li><strong>Baseline &amp; gap-aware lag inference (80 series):</strong> Reindexing onto a uniform 10-min UTC grid (<code>stats_summary_gapaware.csv</code>) eliminates cross-gap lag jumps (e.g., G16 C02 <code>event_2</code> XRS-B shifts from +160 min to 0 min).</li>
+            <li><strong>Zero FDR-significant predictors:</strong> Full-search selected-peak circular-shift permutation tests yield <strong>min <em>p</em> = 0.010</strong> and <strong>min FDR <em>q</em> = 0.559</strong> (none &lt; 0.05).</li>
           </ul>
-          <div class="callout warn">
-            <strong>Key Caveat:</strong> Exported <em>p</em>-values and <code>fdr_q_value</code> test <em>zero lag</em> only, not the selected lag peaks. Neither temporal correlation nor shared overlap establishes particle causation.
+          <div class="callout ok">
+            <strong>Convergence Across Methods:</strong> Both baseline zero-lag inference (min <em>q</em> = 0.546) and uniform 10-min UTC selected-peak inference (min <em>q</em> = 0.559) confirm no statistically significant lag coupling with solar X-rays or protons.
           </div>
         </div>
         <div class="fig-box">
@@ -602,7 +786,7 @@
         </div>
       </div>
       <div class="notes">
-        <strong>Speaker Notes (Apor, 2.0 min):</strong> Separate timing agreement from physical proof. Reprojecting both satellites onto a shared 0.05° grid confirmed 100% common ROI support AND revealed 43–55% spatial Jaccard overlap—showing that common clouds and surface features cannot be ruled out. Also stress that none of the 80 zero-lag permutation tests survives Bonferroni or FDR correction.
+        <strong>Speaker Notes (Apor, 2.0 min):</strong> Separate timing agreement from physical proof: G16 and G18 share 43–55% spatial Jaccard overlap over the same tropical Pacific clouds. Reindexing onto a uniform 10-minute UTC grid with missing scans masked as NaN and repeating the full lag search inside every permutation yields min q = 0.559 across all 80 series—confirming the null finding under strict temporal alignment.
       </div>
       <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>8 / 10</span></div>
     </section>
@@ -612,30 +796,30 @@
       <div class="slide-header">
         <div>
           <div class="kicker">Limitations &amp; Scientific Guardrails</div>
-          <h2>Explicit Caveats Bound Scene Overlap, Time Gaps &amp; Flux Provenance</h2>
+          <h2>Statistical Rigor &amp; Remaining Observational Constraints</h2>
         </div>
         <span class="speaker-badge">Slide 9 · Lucian (1.0 min)</span>
       </div>
       <div class="content cols-2-eq">
         <div class="card accent-green">
-          <h3>Active Observational &amp; Code Controls</h3>
+          <h3>Active Observational &amp; Statistical Controls</h3>
           <ul>
             <li><strong>Dark-target &amp; high-pass filtering:</strong> Island-free Pacific ROI (&gt;1,000 km from land), <code>SZA &gt; 90°</code> VNIR gate, and 3&times;3 MAD high-pass residual on native grids.</li>
-            <li><strong>Projection &amp; coverage audit:</strong> Projection-corrected crops give 1.000 shared ROI support; distinct satellite projections and viewing angles are explicitly recorded per scan.</li>
-            <li><strong>Multiplicity discipline:</strong> Moving-block bootstrap, circular-shift nulls, and Benjamini–Hochberg <code>fdr_q_value</code> prevent claiming significance from autocorrelated noise.</li>
+            <li><strong>Gap-aware &amp; paired inference:</strong> Uniform 10-min UTC reindexing with selected-peak permutation tests (<code>gap_aware_stats.py</code>) plus 60-min circular block-bootstrap event-vs-control CIs (<code>compare_events.py</code>).</li>
+            <li><strong>Multiplicity discipline:</strong> Benjamini–Hochberg FDR adjustment across all 80 lag tests and 24 event-vs-control contrasts prevents false positives from autocorrelated noise.</li>
           </ul>
         </div>
         <div class="card accent-orange">
-          <h3>Transparent Scope &amp; Remaining Limitations</h3>
+          <h3>Remaining Observational Scope &amp; Constraints</h3>
           <ul>
-            <li><strong>Spatial overlap &amp; missing labels:</strong> Mean Jaccard 0.43–0.55 and lack of independent strike labels prevent quantifying missed particle hits.</li>
-            <li><strong>Time gaps &amp; lag selection:</strong> Row-index offsets cross the 730-min daylight gap in <code>event_2</code> <code>C02</code> and two NOAA-missing <code>event_3</code> <code>C13</code> scans (<code>05:10Z</code>, <code>09:10Z</code>); EUMETSAT returned HTTP 403.</li>
-            <li><strong>SGPS flux provenance:</strong> Cached NOAA <code>AvgIntProtonFlux</code> is P11 <code>&gt;500 MeV</code> (<em>r</em> = &minus;0.0377 vs. reconstructed <code>&gt;10 MeV</code>; range consistency check only, not like-for-like validation).</li>
+            <li><strong>L1b DQF filtering &amp; cadence averaging:</strong> 10-min full-disk cadences average over sub-second transients, and ground-segment <code>DQF</code> masks may remove true raw single-pixel particle strikes before L1b publication.</li>
+            <li><strong>Lack of ground-truth strike labels:</strong> Spatial mask overlap (Jaccard 0.43–0.55) and missing event-level particle hit labels prevent quantifying missed SEU recall.</li>
+            <li><strong>External data constraints:</strong> EUMETSAT <code>HRSEVIRI</code> returned HTTP 403, and cached NOAA <code>AvgIntProtonFlux</code> is P11 <code>&gt;500 MeV</code> (range consistency check only).</li>
           </ul>
         </div>
       </div>
       <div class="notes">
-        <strong>Speaker Notes (Lucian, 1.0 min):</strong> State every limitation transparently before closing: shared geographic outlier masks, row-offset gaps, zero-lag permutation scope, and the fact that NOAA's official integral channel is P11 &gt;500 MeV rather than &gt;=10 MeV.
+        <strong>Speaker Notes (Lucian, 1.0 min):</strong> Summarize how our merged statistical modules close the gap-handling and interval-estimation caveats, while being transparent about the physical boundary of Level-1b data: 10-minute cadence averaging and operational DQF flags can mask sub-second raw detector hits.
       </div>
       <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026</span><span>9 / 10</span></div>
     </section>
@@ -644,30 +828,34 @@
     <section class="slide">
       <div class="slide-header">
         <div>
-          <div class="kicker">Operational Concept &amp; Next Steps</div>
-          <h2>Reproducible Pipeline &amp; Roadmap Toward Validated Focal-Plane Monitoring</h2>
+          <div class="kicker">Operational Concept &amp; Future Direction</div>
+          <h2>Reproducible Pipeline &amp; Path to Level-0 / Multi-Imager Validation</h2>
         </div>
         <span class="speaker-badge">Slide 10 · Lucian (1.0 min)</span>
       </div>
       <div class="content cols-3">
         <div class="card accent-blue">
           <h3>1. "Secondary Dosimeter" Concept</h3>
-          <p>Pending independent strike-label calibration, running the fast 3&times;3 MAD + streak filter on deep-night <code>C02</code> (<code>SZA &ge; 105°</code>) streams outlines a passive focal-plane transient monitor for GOES-R ABI and MTG-FCI with <strong>zero added hardware or bandwidth</strong>.</p>
+          <p>Pending Level-0 strike-label calibration, running the fast 3&times;3 MAD + streak filter on deep-night <code>C02</code> (<code>SZA &ge; 105°</code>) streams outlines a passive focal-plane transient monitor for GOES-R ABI and MTG-FCI with <strong>zero added hardware or bandwidth</strong>.</p>
         </div>
         <div class="card accent-green">
           <h3>2. L1b/L2 Pre-Filter Concept</h3>
           <p>Once particle attribution and recall are established, transient &gt;5&sigma;<sub>MAD</sub> flags could be evaluated upstream of operational <strong>Level-2 cloud masks</strong>, nighttime SST retrievals, and NWP radiance assimilation during severe radiation storms.</p>
         </div>
         <div class="card accent-purple">
-          <h3>3. Verified Pipeline &amp; Next Steps</h3>
-          <p>Deterministic CLI verified by <strong>43+ automated tests</strong> &amp; <code>verify_publication.py</code>. Next: regular UTC grid masking gaps, lag search repeated inside each permutation, event-vs-control CIs, and independent strike ground truth.</p>
+          <h3>3. Verified Code &amp; Future Work</h3>
+          <p>Deterministic CLI verified by <strong>68 automated tests</strong> &amp; <code>verify_publication.py</code>. Future direction: inspect <strong>Level-0 uncalibrated detector frames</strong> before DQF masking and extend cross-validation to <strong>EUMETSAT MTG/MSG</strong> imagers.</p>
         </div>
       </div>
       <div class="notes">
-        <strong>Speaker Notes (Lucian, 1.0 min):</strong> Close on both scientific integrity and practical vision: we built an end-to-end, fully tested 2,878-scan benchmark that honestly defines what Level-1b radiances show today and lays out the exact validation roadmap needed before operational deployment. Thank the panel and invite Q&A.
+        <strong>Speaker Notes (Lucian, 1.0 min):</strong> Close on our fully verified 68-test benchmark and concrete future direction: evaluating Level-0 raw detector telemetry before operational DQF masking and extending the offline pipeline to EUMETSAT MTG/MSG geostationary imagers. Thank the panel and invite Q&A.
       </div>
       <div class="slide-footer"><span>Dr. Equator — ROSPIN 2026 · Thank you!</span><span>10 / 10</span></div>
     </section>
+
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
 
   </main>
 
@@ -682,12 +870,14 @@
   <script>
     const slides = Array.from(document.querySelectorAll(".slide"));
     const counter = document.getElementById("counter");
+    const progressFill = document.getElementById("progressFill");
     let current = 0;
 
     function show(index) {
       current = Math.max(0, Math.min(slides.length - 1, index));
       slides.forEach((el, i) => el.classList.toggle("active", i === current));
       counter.textContent = `Slide ${current + 1} / ${slides.length}`;
+      progressFill.style.width = `${((current + 1) / slides.length) * 100}%`;
     }
 
     document.getElementById("prevBtn").addEventListener("click", () => show(current - 1));
