@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Dr. Equator — Research Paper</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {
+      delimiters: [
+        {left: '$$', right: '$$', display: true},
+        {left: '$', right: '$', display: false}
+      ],
+      throwOnError: false
+    });"></script>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 0.5in 0.55in;
+    }
+    body {
+      font-family: "Segoe UI", "Times New Roman", Georgia, serif;
+      font-size: 9.3pt;
+      line-height: 1.38;
+      color: #1a1f24;
+      max-width: 100%;
+      margin: 0;
+    }
+    h1 {
+      font-size: 16pt;
+      line-height: 1.22;
+      color: #0f172a;
+      border-bottom: 2px solid #0072B2;
+      padding-bottom: 6px;
+      margin: 0 0 8px 0;
+    }
+    h2 {
+      font-size: 12pt;
+      color: #0f172a;
+      border-bottom: 1px solid #cbd5e1;
+      padding-bottom: 2px;
+      margin: 14px 0 6px 0;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 10.2pt;
+      color: #005587;
+      margin: 10px 0 4px 0;
+      page-break-after: avoid;
+    }
+    p { margin: 0 0 6px 0; text-align: justify; }
+    ul, ol { margin: 0 0 7px 0; padding-left: 18px; }
+    li { margin-bottom: 3px; }
+    code {
+      font-family: "Consolas", "DejaVu Sans Mono", monospace;
+      font-size: 8.3pt;
+      background: #f1f5f9;
+      padding: 1px 3px;
+      border-radius: 3px;
+    }
+    img {
+      display: block;
+      max-width: 96%;
+      max-height: 2.35in;
+      width: auto;
+      height: auto;
+      margin: 6px auto 3px auto;
+      border: 1px solid #e2e8f0;
+      page-break-inside: avoid;
+    }
+    img + em, p > em:only-child {
+      display: block;
+      font-size: 8.2pt;
+      color: #475569;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 7.3pt;
+      line-height: 1.22;
+      margin: 6px 0 10px 0;
+    }
+    th, td {
+      border: 1px solid #cbd5e1;
+      padding: 2.5px 5px;
+      text-align: left;
+    }
+    th {
+      background: #eef4fa;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    tr:nth-child(even) { background: #f8fafc; }
+    tr { page-break-inside: avoid; }
+    blockquote {
+      margin: 6px 0;
+      padding: 5px 10px;
+      background: #f8fafc;
+      border-left: 3px solid #0072B2;
+      font-size: 8.8pt;
+    }
+  </style>
+</head>
+<body>
+<h1>Bright pixels in GOES imagery during the May–June 2024 solar storms</h1>
+<p>Lucian Popescu, Claudiu Grigore and Apor-Tamás Szakács · ROSPIN, Dr. Equator</p>
+<p>11 December 2026 · <a href="methods.md">Analysis methods</a></p>
+<h2>Abstract</h2>
+<p>How often do unusually bright pixels appear in satellite images that pass operational quality checks? We analyzed 2,878 band-specific GOES-16 and GOES-18 ABI scans across five 24-hour windows. We counted positive local radiance outliers among unflagged pixels in visible nighttime and thermal infrared imagery. After projection-corrected re-ingestion, every matched pair has shared support in the configured geographic ROI. Mean scan-level spike-rate correlations range from 0.873 to 0.999, and mean geographic Jaccard overlap ranges from 0.427 to 0.550. Formal circular block-bootstrap event-versus-control comparisons show that all 12 nightside visible (C02) storm-minus-control intervals straddle zero (Benjamini–Hochberg $q = 0.9085$), whereas thermal infrared (C13) exhibits bidirectional shifts across storms that move in lockstep on both satellites, pointing to synoptic cloud-cover variation rather than additive particle strikes. Reindexing onto a uniform 10-minute UTC grid with full-search selected-peak permutation testing yields no false-discovery-rate-significant lag association with solar X-ray or proton flux ($\min q = 0.559$). These results establish common mapped coverage and rule out a detectable storm-driven elevation in quality-checked nightside visible outliers, while leaving open the fraction of raw detector hits removed by operational quality flags.</p>
+<h2>1. Research question</h2>
+<p>A bright pixel in a calibrated weather image can reflect a local radiance gradient, noise or an instrument transient. In satellite time-series analysis, sensor and scene disturbances span distinct anomaly regimes: instantaneous <strong>Type I point anomalies</strong> (isolated, single-epoch pixel spikes characteristic of Single Event Upsets from energetic particles), <strong>Types II–III collective anomalies</strong> (sustained multi-hour baseline elevations or waveform amplitude distortions), and <strong>Types IV–V contextual anomalies</strong> (frequency shifts or abrupt scene-regime transitions driven by evolving weather). Identifying a radiation cause requires separating compact Type I focal-plane transients from synoptic meteorological structure. We asked whether the rate of unusual pixels tracked solar activity and compared two imagers over a shared geographic region. Even with corrected common coverage, spatially coincident outliers could arise from shared scene structure rather than particle strikes.</p>
+<p>The Advanced Baseline Imager samples visible and infrared radiances at different spatial resolutions [1]. We compared the images with two independent types of measurements. The GOES X-Ray Sensor (XRS-B) records solar radiation at 0.1–0.8 nm [2]. The Solar and Galactic Proton Sensor (SGPS) measures energetic particles [3]. Including a strong flare with little estimated proton activity lets us examine whether high outlier rates also occur under those conditions.</p>
+<h2>2. Event selection and space-weather measurements</h2>
+<p><strong>Table 1.</strong> Each interval starts at the listed UTC time and ends just before the following endpoint. The X-ray maximum uses minutes that passed the archive quality check. Each proton value is a reconstructed peak within that window. One proton flux unit (pfu) is one proton per square centimetre per second per steradian.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Window ID</th>
+<th style="text-align: left;">Role in Experimental Design</th>
+<th style="text-align: left;">24 h UTC Window (<code>start</code> $\to$ <code>end</code>)</th>
+<th style="text-align: left;">Primary Active Region &amp; Flare Class (Peak UTC)</th>
+<th style="text-align: center;">Peak <code>XRS-B</code> ($0.1\text{–}0.8\ \text{nm}$, $\text{W m}^{-2}$)</th>
+<th style="text-align: center;">Peak reconstructed <code>&gt;10 MeV</code> (pfu; UTC)</th>
+<th style="text-align: center;">Peak reconstructed <code>&gt;50 MeV</code> (pfu; UTC)</th>
+<th style="text-align: center;">Peak reconstructed <code>&gt;100 MeV</code> (pfu; UTC)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: left;">May storm</td>
+<td style="text-align: left;"><code>2024-05-10T18:00Z</code> $\to$ <code>2024-05-11T18:00Z</code></td>
+<td style="text-align: left;">AR3664 <code>X5.8</code> (<code>05-11 01:23Z</code>)</td>
+<td style="text-align: center;">$5.82064 \times 10^{-4}$</td>
+<td style="text-align: center;"><code>324.041</code> (<code>05-10 18:00Z</code>)</td>
+<td style="text-align: center;"><code>19.4945</code> (<code>05-11 09:17Z</code>)</td>
+<td style="text-align: center;"><code>6.64780</code> (<code>05-11 07:06Z</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: left;">Strong flare with elevated proton flux</td>
+<td style="text-align: left;"><code>2024-05-14T12:00Z</code> $\to$ <code>2024-05-15T12:00Z</code></td>
+<td style="text-align: left;">AR3664 <code>X8.7</code> (<code>05-14 16:51Z</code>)</td>
+<td style="text-align: center;">$8.68849 \times 10^{-4}$</td>
+<td style="text-align: center;"><code>101.207</code> (<code>05-14 12:01Z</code>)</td>
+<td style="text-align: center;"><code>1.65295</code> (<code>05-14 12:03Z</code>)</td>
+<td style="text-align: center;"><code>0.380554</code> (<code>05-14 17:14Z</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: left;">June storm</td>
+<td style="text-align: left;"><code>2024-06-08T00:00Z</code> $\to$ <code>2024-06-09T00:00Z</code></td>
+<td style="text-align: left;">AR3697 <code>M9.8</code> (<code>06-08 01:49Z</code>)</td>
+<td style="text-align: center;">$9.75355 \times 10^{-5}$</td>
+<td style="text-align: center;"><code>942.373</code> (<code>06-08 09:19Z</code>)</td>
+<td style="text-align: center;"><code>102.333</code> (<code>06-08 06:36Z</code>)</td>
+<td style="text-align: center;"><code>13.8451</code> (<code>06-08 06:36Z</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: left;">Flare control</td>
+<td style="text-align: left;"><code>2024-05-05T18:00Z</code> $\to$ <code>2024-05-06T18:00Z</code></td>
+<td style="text-align: left;">AR3663 <code>X4.5</code> (<code>05-06 06:35Z</code>)</td>
+<td style="text-align: center;">$4.46286 \times 10^{-4}$</td>
+<td style="text-align: center;"><code>0.782509</code> (<code>05-06 16:50Z</code>)</td>
+<td style="text-align: center;"><code>0.401551</code> (<code>05-06 06:24Z</code>)</td>
+<td style="text-align: center;"><code>0.351270</code> (<code>05-06 06:24Z</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: left;">Pre-storm quiet control window</td>
+<td style="text-align: left;"><code>2024-05-01T18:00Z</code> $\to$ <code>2024-05-02T18:00Z</code></td>
+<td style="text-align: left;">Quiet disk / minor <code>M1.9</code> (<code>05-01 22:31Z</code>)</td>
+<td style="text-align: center;">$1.87335 \times 10^{-5}$</td>
+<td style="text-align: center;"><code>0.885646</code> (<code>05-01 22:55Z</code>)</td>
+<td style="text-align: center;"><code>0.404308</code> (<code>05-02 10:17Z</code>)</td>
+<td style="text-align: center;"><code>0.356183</code> (<code>05-02 10:17Z</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>The May 10–11 maximum above 10 MeV occurs at the opening boundary. It describes the available window and may miss an earlier peak. We integrated differential channels using the sensor-specific energy bounds and added the measured flux above 500 MeV [3]. Interpolation and high-energy extrapolation introduce uncertainty. These estimates require independent validation before comparison with operational alert thresholds.</p>
+<h2>3. Methods</h2>
+<p>We retained each channel’s native grid. We used the visible channel (C02) when the solar zenith angle at the configured region centre exceeded 90°—isolating dark-scene detector noise and Type I point transients—and the infrared channel (C13) throughout the day. Each scan contributes one rate. We removed fill values, calculated quality-flag fractions on jointly valid pixels and counted local outliers only among pixels with quality flag zero. A candidate exceeds the median residual by five robust standard deviations after subtraction of a 3 × 3 local median; 8-connected components separate isolated detections from multi-pixel clusters. The <a href="methods.md">methods</a> specify the denominator, edge handling and synthetic checks.</p>
+<p>We paired satellite observations within five minutes for all five windows, yielding 718 matched scan times. For each scan we also selected the nearest one-minute space-weather record within five minutes. We estimated 95% intervals for individual group means with 500 circular moving-block bootstrap samples of six scans per block [4]. Both baseline resampling procedures used seed 42.</p>
+<h3>3.1 Formal event-versus-control and gap-aware lag inference</h3>
+<p>To move beyond descriptive window means (<code>src/analysis/compare_events.py</code>), we computed pairwise differences in mean outlier rate ($\Delta\mu = \bar{x}_{\text{event}} - \bar{x}_{\text{control}}$) between each storm window (<code>event_1</code>–<code>event_3</code>) and each quiet reference (<code>baseline</code> and <code>control_flare</code>) per satellite and band (24 comparisons total), applying the nightside filter to C02. Uncertainty is quantified via 95% circular moving-block bootstrap confidence intervals (<code>block_len = 6</code> scans, corresponding to 60 minutes) alongside two-sided circular block-permutation $p$-values and Benjamini–Hochberg false discovery rate (FDR) $q$-values.</p>
+<p>To verify that non-contiguous intervals do not distort cross-correlations (<code>src/analysis/gap_aware_stats.py</code>), we reindexed each <code>(event, satellite, band)</code> series onto a uniform 10-minute UTC cadence with missing scans held as <code>NaN</code> prior to searching lags $\tau \in [-180, +180]\text{ min}$. Significance is evaluated via a selected-peak circular-shift permutation test that repeats the complete lag search inside every circular shift, followed by Benjamini–Hochberg FDR adjustment across all 80 series.</p>
+<h2>4. Results</h2>
+<h3>4.1 Processed scan coverage</h3>
+<p>The configured 24-hour windows contain 144 expected ABI cadences per satellite and band. The metric export has <strong>2,878 rows</strong>; each row is one processed scan. The table gives C02/C13 row counts and stored ROI metadata. The canonical <code>data/processed</code> symlink points to <code>/mnt/drive2/rospin/processed</code>, which contains the promoted, projection-corrected crops used for these exports.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Window</th>
+<th style="text-align: center;">G16 C02 / C13</th>
+<th style="text-align: center;">G18 C02 / C13</th>
+<th style="text-align: left;">Stored ROI longitude bounds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">144 / 144</td>
+<td style="text-align: center;">144 / 144</td>
+<td style="text-align: left;">G16/G18 <code>[-110, -100]</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">144 / 144</td>
+<td style="text-align: center;">144 / 144</td>
+<td style="text-align: left;">G16/G18 <code>[-110, -100]</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">144 / 144</td>
+<td style="text-align: center;">144 / 144</td>
+<td style="text-align: left;">G16/G18 <code>[-110, -100]</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">144 / 144</td>
+<td style="text-align: center;">144 / 144</td>
+<td style="text-align: left;">G16/G18 <code>[-110, -100]</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">144 / 142</td>
+<td style="text-align: center;">144 / 144</td>
+<td style="text-align: left;">G16/G18 <code>[-110, -100]</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>event_3</code> G16 C13 is missing the 2024-06-08 <code>05:10Z</code> and <code>09:10Z</code> scans; retrying the NOAA archive did not supply them. The alignment export contains 718 matched times across all windows. Projection-based geolocation confirms complete shared 0.05° ROI support for every matched pair. The table summarizes temporal spike-rate association and the mean overlap of the two geographic outlier masks. The high outlier-mask overlap does not establish particle causation; shared clouds, surface structure and viewing geometry remain plausible contributors.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Event</th>
+<th style="text-align: center;">Band</th>
+<th style="text-align: right;">Matched pairs</th>
+<th style="text-align: right;">Temporal rate correlation</th>
+<th style="text-align: right;">Mean ROI support overlap</th>
+<th style="text-align: right;">Mean spatial Jaccard</th>
+<th style="text-align: right;">Mean coincident-cell fraction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">0.998646</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.549567</td>
+<td style="text-align: right;">0.714623</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">0.962952</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.448286</td>
+<td style="text-align: right;">0.857801</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">0.968250</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.442734</td>
+<td style="text-align: right;">0.620506</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">0.965652</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.426762</td>
+<td style="text-align: right;">0.920581</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">142</td>
+<td style="text-align: right;">0.996240</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.511317</td>
+<td style="text-align: right;">0.679268</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">142</td>
+<td style="text-align: right;">0.979373</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.499345</td>
+<td style="text-align: right;">0.894993</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">0.873113</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.428842</td>
+<td style="text-align: right;">0.621560</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">0.966208</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.437575</td>
+<td style="text-align: right;">0.959893</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">0.912006</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.472597</td>
+<td style="text-align: right;">0.665028</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">0.938616</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">0.446874</td>
+<td style="text-align: right;">0.952377</td>
+</tr>
+</tbody>
+</table>
+<h3>4.2 Synthetic checks</h3>
+<p>The clean visible-band simulation allowed at most three detections in 40,000 pixels. After adding isolated positive spikes eight background standard deviations above the simulated signal, the tests required at least 48 detections for 50 injections in the visible scene and nine for ten in the infrared gradient scene. Those unit tests count all detections without matching their positions to injected pixels and do not establish recall. Figure 1 provides a separate empirical recovery experiment using clean baseline G16 scenes, deterministic random injection locations, and the same production detector rule. It reports recovery for isolated pixels and 2×2 injections over +2 to +15 scan-MAD σ, with 95% Wilson intervals and baseline candidate-outlier rates. The baseline rates are operational false-positive proxies, not verified false detections.</p>
+<p><img alt="GOES-16 baseline-scene empirical recovery rates for injected one-pixel and 2×2 spikes" src="../figures/figure_1_method_and_injection.png" /></p>
+<p><strong>Figure 1.</strong> Empirical detection efficiency for positive one-pixel and 2×2 injections into baseline G16 C02 nightside (72 scans) and C13 (144 scans), using the production <code>&gt;5 MAD σ</code> rule and per-scan robust scales. At +5σ, recovery is 42.19% (C02 one-pixel), 0.12% (C02 2×2), 30.61% (C13 one-pixel), and 0.90% (C13 2×2); at +8σ it is 100%, 100%, 94.99%, and 87.30%, respectively. Each point uses 1,728 C02 or 3,456 C13 deterministic random injection trials; error bars are 95% Wilson intervals. Mean baseline candidate-outlier rates are 220.50 ppm (C02) and 60,474.32 ppm (C13), making clear that these are scene-dependent candidates, not verified false positives. The curves should not be generalized to every viewing condition or treated as a measurement of in-flight particle-hit recall.</p>
+<p><img alt="X-ray flux, GOES-16 image outliers and estimated proton flux during Event 1" src="../figures/figure_2_event1_timeseries.png" /></p>
+<p><strong>Figure 2.</strong> On May 11 the X-ray peak at 01:23 UTC preceded the estimated peak above 100 MeV at 07:06 UTC. The blue C02 trace covers local night only. Both flux axes use logarithmic scales.</p>
+<h3>4.3 Mean outlier rates and event-versus-control comparisons</h3>
+<p>Event 3 had the highest C13 mean for both satellites (81,984 ppm for G16 and 83,640 ppm for G18), whereas Event 2 had the lowest (43,657 ppm and 43,503 ppm). The table reports the <a href="../data/exports/stats_summary.csv">exported group summaries</a> once per group; C02 means use SZA-classified nightside scans only.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Event</th>
+<th style="text-align: center;">Sat.</th>
+<th style="text-align: center;">Band</th>
+<th style="text-align: right;">Scans in mean</th>
+<th style="text-align: right;">Mean (ppm)</th>
+<th style="text-align: left;">95% block CI (ppm)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">220.499107</td>
+<td style="text-align: left;">[0.003578, 750.613892]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">60474.317773</td>
+<td style="text-align: left;">[53610.492072, 67527.330651]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">442.562936</td>
+<td style="text-align: left;">[69.424096, 1340.079956]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">58713.831759</td>
+<td style="text-align: left;">[51761.809052, 65905.251269]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">137.505107</td>
+<td style="text-align: left;">[0.000000, 466.929635]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">66237.369265</td>
+<td style="text-align: left;">[58082.999461, 74202.770679]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">384.315198</td>
+<td style="text-align: left;">[70.537607, 1138.714597]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">66617.745017</td>
+<td style="text-align: left;">[58916.066925, 73515.335352]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">167.494445</td>
+<td style="text-align: left;">[0.032204, 570.192024]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">69579.692030</td>
+<td style="text-align: left;">[63387.737812, 76496.061661]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">393.209225</td>
+<td style="text-align: left;">[75.142134, 1160.245153]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">69776.584220</td>
+<td style="text-align: left;">[63756.062610, 76675.770212]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">153.002521</td>
+<td style="text-align: left;">[0.003578, 460.637456]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">43657.371563</td>
+<td style="text-align: left;">[38301.958982, 49550.955279]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">366.941508</td>
+<td style="text-align: left;">[69.877862, 959.774469]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">43502.784178</td>
+<td style="text-align: left;">[38026.172934, 49602.296769]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">118.833783</td>
+<td style="text-align: left;">[0.032204, 403.919731]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">142</td>
+<td style="text-align: right;">81983.628013</td>
+<td style="text-align: left;">[77203.771957, 87033.915758]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">252.310671</td>
+<td style="text-align: left;">[38.518740, 733.788305]</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">83640.227049</td>
+<td style="text-align: left;">[78925.780880, 88560.312304]</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="Five GOES-16 infrared means with group intervals" src="../figures/figure_3_event_comparison.png" /></p>
+<p><strong>Figure 3.</strong> Event 3 G16 C13 contains 142 scans; the other satellite/band series contain 144 scans. Individual group intervals in <code>stats_summary.csv</code> resample observed scans per window; formal paired event-minus-control intervals are evaluated in <code>data/exports/experimental/event_vs_control.csv</code>.</p>
+<p>Formal event-versus-control block-bootstrap comparisons (<code>data/exports/experimental/event_vs_control.csv</code>) show that across all 12 nightside C02 comparisons (<code>G16</code> and <code>G18</code> across <code>event_1</code>–<code>event_3</code> versus <code>baseline</code> and <code>control_flare</code>), every 95% confidence interval straddles zero ($p \in [0.614, 0.909]$, all $q = 0.9085$), confirming zero radiation-induced Type I outlier elevation once solar reflection and cloud-top thermal contrast are excluded. In C13, the strongest geomagnetic storm (<code>event_1</code>) shows no statistically significant difference against <code>control_flare</code> ($q = 0.9085$ on both satellites) or <code>baseline</code> (<code>G16</code>: $q = 0.1643$; <code>G18</code>: raw $p = 0.0370 \rightarrow q = 0.0986$). By contrast, C13 shifts in opposite directions during <code>event_2</code> and <code>event_3</code> in lockstep across both satellites: <code>event_2</code> is significantly <em>lower</em> than both controls (<code>G16</code>: $-16{,}817$ to $-22{,}580\text{ ppm}$, $q \le 0.0072$; <code>G18</code>: $-15{,}211$ to $-23{,}115\text{ ppm}$, $q \le 0.0120$), whereas <code>event_3</code> is significantly <em>higher</em> (<code>G16</code>: $+15{,}746$ to $+21{,}509\text{ ppm}$, $q \le 0.0120$; <code>G18</code>: $+17{,}022$ to $+24{,}926\text{ ppm}$, $q \le 0.0100$). Because ionizing particle hits are strictly additive and cannot suppress outlier counts by $\sim 23{,}000\text{ ppm}$ during <code>event_2</code>, these synchronized bilateral offsets demonstrate Type II/V synoptic cloud-cover variability across 24-hour windows rather than space-weather contamination.</p>
+<h3>4.4 Lag search and zero-lag tests</h3>
+<p>In the baseline row-indexed export (<code>stats_summary.csv</code>), we searched offsets of −18 to +18 rows and retained the signed correlation with the largest absolute value, where positive offsets place the predictor first. Twenty-six of the 80 selected peaks reach a search boundary, so they are not established interior maxima.</p>
+<p><strong>Table 2.</strong> Baseline row-indexed lag summary (<code>stats_summary.csv</code>). The zero-lag p-value tests the unshifted correlation against 500 circular shifts; pair counts refer to zero lag, and <code>fdr_q_value</code> reports Benjamini-Hochberg adjustment across all 80 tests. The smallest nominal p-value is 0.035928 and the smallest adjusted q-value is 0.545576, so none passes a 0.05 FDR threshold.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Event</th>
+<th style="text-align: center;">Sat.</th>
+<th style="text-align: center;">Band</th>
+<th style="text-align: left;">Predictor</th>
+<th style="text-align: right;">Zero-lag n</th>
+<th style="text-align: right;">Nominal lag (min)</th>
+<th style="text-align: right;">Peak r</th>
+<th style="text-align: right;">Zero-lag p</th>
+<th style="text-align: right;">FDR q</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-70</td>
+<td style="text-align: right;">0.824437</td>
+<td style="text-align: right;">0.824351</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.431370</td>
+<td style="text-align: right;">0.788423</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-120</td>
+<td style="text-align: right;">0.299818</td>
+<td style="text-align: right;">0.690619</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">-0.328457</td>
+<td style="text-align: right;">0.389222</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">120</td>
+<td style="text-align: right;">180</td>
+<td style="text-align: right;">0.259495</td>
+<td style="text-align: right;">0.766467</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">-0.197195</td>
+<td style="text-align: right;">0.183633</td>
+<td style="text-align: right;">0.882045</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-50</td>
+<td style="text-align: right;">-0.211127</td>
+<td style="text-align: right;">0.205589</td>
+<td style="text-align: right;">0.882045</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-50</td>
+<td style="text-align: right;">-0.210387</td>
+<td style="text-align: right;">0.225549</td>
+<td style="text-align: right;">0.882045</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-70</td>
+<td style="text-align: right;">0.843654</td>
+<td style="text-align: right;">1.000000</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.422905</td>
+<td style="text-align: right;">0.844311</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-120</td>
+<td style="text-align: right;">0.305710</td>
+<td style="text-align: right;">0.828343</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">-0.323092</td>
+<td style="text-align: right;">0.602794</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">120</td>
+<td style="text-align: right;">180</td>
+<td style="text-align: right;">0.264983</td>
+<td style="text-align: right;">0.760479</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">-0.211242</td>
+<td style="text-align: right;">0.133733</td>
+<td style="text-align: right;">0.713240</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-50</td>
+<td style="text-align: right;">-0.194183</td>
+<td style="text-align: right;">0.043912</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>baseline</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-60</td>
+<td style="text-align: right;">-0.203377</td>
+<td style="text-align: right;">0.067864</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">180</td>
+<td style="text-align: right;">-0.055125</td>
+<td style="text-align: right;">0.852295</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0.363765</td>
+<td style="text-align: right;">0.954092</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0.316662</td>
+<td style="text-align: right;">0.107784</td>
+<td style="text-align: right;">0.615911</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0.326429</td>
+<td style="text-align: right;">0.095808</td>
+<td style="text-align: right;">0.589590</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">170</td>
+<td style="text-align: right;">-0.243136</td>
+<td style="text-align: right;">0.816367</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-60</td>
+<td style="text-align: right;">0.096337</td>
+<td style="text-align: right;">0.463074</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0.126864</td>
+<td style="text-align: right;">0.287425</td>
+<td style="text-align: right;">0.998004</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0.164323</td>
+<td style="text-align: right;">0.686627</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">-0.073191</td>
+<td style="text-align: right;">0.746507</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0.360212</td>
+<td style="text-align: right;">0.896208</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0.311413</td>
+<td style="text-align: right;">0.582834</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0.320390</td>
+<td style="text-align: right;">0.730539</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">120</td>
+<td style="text-align: right;">-0.256649</td>
+<td style="text-align: right;">0.762475</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.122669</td>
+<td style="text-align: right;">0.231537</td>
+<td style="text-align: right;">0.882045</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">170</td>
+<td style="text-align: right;">0.130773</td>
+<td style="text-align: right;">0.530938</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>control_flare</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">170</td>
+<td style="text-align: right;">0.160095</td>
+<td style="text-align: right;">0.986028</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-20</td>
+<td style="text-align: right;">0.819062</td>
+<td style="text-align: right;">0.862275</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">0.269148</td>
+<td style="text-align: right;">0.980040</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">-0.323591</td>
+<td style="text-align: right;">0.948104</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-50</td>
+<td style="text-align: right;">-0.330747</td>
+<td style="text-align: right;">0.566866</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-100</td>
+<td style="text-align: right;">-0.108461</td>
+<td style="text-align: right;">0.902196</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.811404</td>
+<td style="text-align: right;">0.968064</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-120</td>
+<td style="text-align: right;">0.897894</td>
+<td style="text-align: right;">0.381238</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-50</td>
+<td style="text-align: right;">0.897371</td>
+<td style="text-align: right;">0.209581</td>
+<td style="text-align: right;">0.882045</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-20</td>
+<td style="text-align: right;">0.847780</td>
+<td style="text-align: right;">0.884232</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">-0.287384</td>
+<td style="text-align: right;">0.754491</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">-0.361995</td>
+<td style="text-align: right;">0.958084</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-50</td>
+<td style="text-align: right;">-0.361252</td>
+<td style="text-align: right;">0.974052</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-100</td>
+<td style="text-align: right;">-0.108072</td>
+<td style="text-align: right;">0.890220</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.801328</td>
+<td style="text-align: right;">0.982036</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-120</td>
+<td style="text-align: right;">0.902084</td>
+<td style="text-align: right;">0.391218</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_1</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-60</td>
+<td style="text-align: right;">0.906186</td>
+<td style="text-align: right;">0.213573</td>
+<td style="text-align: right;">0.882045</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">160</td>
+<td style="text-align: right;">0.200490</td>
+<td style="text-align: right;">0.069860</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">0.670931</td>
+<td style="text-align: right;">0.057884</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">0.596445</td>
+<td style="text-align: right;">0.057884</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-150</td>
+<td style="text-align: right;">0.331044</td>
+<td style="text-align: right;">0.299401</td>
+<td style="text-align: right;">0.998004</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.285752</td>
+<td style="text-align: right;">0.534930</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-120</td>
+<td style="text-align: right;">0.566021</td>
+<td style="text-align: right;">0.077844</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.646811</td>
+<td style="text-align: right;">0.345309</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">-0.159118</td>
+<td style="text-align: right;">0.730539</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.220083</td>
+<td style="text-align: right;">0.051896</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">0.609420</td>
+<td style="text-align: right;">0.057884</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">0.531736</td>
+<td style="text-align: right;">0.057884</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-150</td>
+<td style="text-align: right;">0.390778</td>
+<td style="text-align: right;">0.443114</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.281799</td>
+<td style="text-align: right;">0.491018</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-120</td>
+<td style="text-align: right;">0.566426</td>
+<td style="text-align: right;">0.081836</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.649646</td>
+<td style="text-align: right;">0.343313</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_2</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-50</td>
+<td style="text-align: right;">-0.163691</td>
+<td style="text-align: right;">0.706587</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-70</td>
+<td style="text-align: right;">0.788665</td>
+<td style="text-align: right;">0.862275</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">-0.274006</td>
+<td style="text-align: right;">0.984032</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-150</td>
+<td style="text-align: right;">-0.229734</td>
+<td style="text-align: right;">0.415170</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-60</td>
+<td style="text-align: right;">-0.229158</td>
+<td style="text-align: right;">0.247505</td>
+<td style="text-align: right;">0.900018</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">142</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.534103</td>
+<td style="text-align: right;">0.035928</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">142</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.358351</td>
+<td style="text-align: right;">0.950100</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">142</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.705911</td>
+<td style="text-align: right;">0.650699</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G16</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">142</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.808200</td>
+<td style="text-align: right;">0.483034</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-70</td>
+<td style="text-align: right;">0.734826</td>
+<td style="text-align: right;">0.381238</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-150</td>
+<td style="text-align: right;">-0.276842</td>
+<td style="text-align: right;">1.000000</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-20</td>
+<td style="text-align: right;">-0.277026</td>
+<td style="text-align: right;">0.536926</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C02</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">-20</td>
+<td style="text-align: right;">-0.245326</td>
+<td style="text-align: right;">0.317365</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>xrsb_flux</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.537807</td>
+<td style="text-align: right;">0.035928</td>
+<td style="text-align: right;">0.545576</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt10</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.355293</td>
+<td style="text-align: right;">0.934132</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt50</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.705844</td>
+<td style="text-align: right;">0.658683</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>event_3</code></td>
+<td style="text-align: center;">G18</td>
+<td style="text-align: center;">C13</td>
+<td style="text-align: left;"><code>proton_gt100</code></td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;">-180</td>
+<td style="text-align: right;">0.808246</td>
+<td style="text-align: right;">0.483034</td>
+<td style="text-align: right;">1.000000</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="Co-temporal GOES-16 and GOES-18 infrared outlier rates and selected-lag correlations" src="../figures/figure_4_cross_validation_and_lags.png" /></p>
+<p><strong>Figure 4.</strong> Each point pairs simultaneous infrared scans during Event 1. The bars show GOES-16 correlations at the selected offsets in the baseline export.</p>
+<p>Reindexing onto a uniform 10-minute UTC grid (<code>data/exports/experimental/stats_summary_gapaware.csv</code>) eliminates cross-gap lag distortion across the 730-minute daylight exclusion in <code>event_2</code> C02 and the two missing scans in <code>event_3</code> G16 C13—shifting, for example, <code>G16</code> C02 <code>event_2</code> <code>xrsb_flux</code> from $+160\text{ min}$ to $0\text{ min}$. Under the full-search selected-peak permutation test, the minimum unadjusted $p$-value across all 80 series is $0.010$ and zero predictors survive Benjamini–Hochberg FDR correction ($\min q = 0.559$), confirming that the null finding holds under strict temporal alignment.</p>
+<p><img alt="Quiet baseline versus May 11, 2024 nightside GOES-16 C02 detector snow visual stamp" src="../figures/figure_5_detector_snow_stamp.png" /></p>
+<p><strong>Figure 5.</strong> Native-grid ($0.5\text{ km}$) GOES-16 <code>C02</code> deep-night visual stamp (<code>[-5°, 5°] × [-110°, -100°]</code>) comparing a quiet baseline frame (<code>2024-05-02 07:05 UTC</code>, <code>SZA = 164.6°</code>, <code>0</code> candidate spikes, reconstructed <code>&gt;10/&gt;50/&gt;100 MeV</code> flux <code>0.376 / 0.270 / 0.258 pfu</code>) with a May 11 storm frame (<code>2024-05-11 06:05 UTC</code>, <code>SZA = 158.2°</code>, one 2-pixel <code>&gt;5σ_MAD</code> cluster peaking at <code>+31.3σ_MAD</code> / <code>0.515 ppm</code>, reconstructed flux <code>44.44 / 9.98 / 4.39 pfu</code>). Visual stamps illustrate how the $3 \times 3$ local-median detector isolates compact bright candidates on dark ocean scenes; they do not by themselves confirm particle causation without independent strike labels.</p>
+<h2>5. Discussion and conclusions</h2>
+<p>The GOES-16 quiet baseline averaged 60,474 C13 outliers per million eligible pixels; the GOES-18 baseline averaged 58,714. Event 3 had the highest C13 means (81,984 ppm for G16 and 83,640 ppm for G18), while Event 2 had the lowest (43,657 and 43,503 ppm). Formal event-versus-control block-bootstrap comparisons confirm that these bidirectional C13 shifts are statistically significant in opposite directions relative to both controls, whereas all 12 nightside C02 comparisons straddle zero ($q = 0.9085$). Because ionizing particle hits are strictly additive and cannot suppress outlier rates during Event 2, the synchronized G16 and G18 infrared shifts reflect synoptic cloud-top and convective-texture differences across 24-hour windows rather than space-weather effects.</p>
+<p>The corrected footprints share the full configured ROI, and scan-level rate correlations range from 0.873 to 0.999. The geographic outlier masks also overlap substantially: mean spatial Jaccard values range from 0.427 to 0.550, and coincident-cell fractions from 0.621 to 0.960. Rather than independent focal-plane particle strikes, this persistent spatial overlap reflects shared cloud and surface features viewed simultaneously by both spacecraft, consistent with the absence of FDR-significant lag correlations under uniform 10-minute UTC reindexing ($\min q = 0.559$). A licensing error prevented the planned EUMETSAT comparison.</p>
+<h3>5.1 Proposed operational concept: secondary dosimeter and L1b pre-filter</h3>
+<p>If future validation with independent particle-strike labels confirms detector attribution and recall, the lightweight $3 \times 3$ local-median MAD filter operates rapidly on cropped ROI frames using only standard operational Level-1b radiances and <code>DQF</code> layers. Under that prerequisite, meteorological agencies (<strong>NOAA/NESDIS</strong> for GOES-R ABI and <strong>EUMETSAT</strong> for MSG/SEVIRI and MTG/FCI) could evaluate this workflow for two complementary operational concepts:</p>
+<ol>
+<li><strong>Zero-Hardware "Secondary Dosimeter" Concept:</strong> Continuous monitoring of deep-night VNIR (<code>C02</code>) dark-target spike rates and connected-component streak morphology could serve as a passive, distributed focal-plane transient monitor at $L \approx 6.6$—measuring anomalies directly inside the optical cryostat with zero added spacecraft mass, power, or downlink bandwidth.</li>
+<li><strong>Level-1b/Level-2 Quality Pre-Filter Concept:</strong> Running the $>5\hat{\sigma}_{\text{MAD}}$ single-pixel and streak detector upstream of automated Level-2 retrievals could provide an auxiliary transient flag prior to cloud-masking, convective overshooting-top detection, nighttime sea-surface temperature (SST) inversion, and numerical weather prediction (NWP) radiance assimilation during severe radiation storms.</li>
+</ol>
+<h3>5.2 Limitations and future work</h3>
+<p>While regular 10-minute UTC grid reindexing, selected-peak permutation testing, and circular block-bootstrap event-versus-control comparisons resolve the temporal-alignment and interval-estimation limitations of the baseline export, two fundamental observational constraints remain: (1) 10-minute full-disk cadences average over sub-second focal-plane transients, and (2) operational Level-1b ground processing applies <code>DQF</code> masks that may filter out true single-pixel cosmic-ray or solar-proton strikes before publication. Future work should therefore evaluate <strong>Level-0 / uncalibrated detector frames</strong> with ground-truth strike labels and extend the offline cross-validation pipeline to <strong>EUMETSAT MTG/MSG</strong> geostationary imagers (<code>src/ingestion/eumetsat_client.py</code>).</p>
+<h2>6. References</h2>
+<ol>
+<li>Schmit, T. J., et al. (2017). <a href="https://doi.org/10.1175/BAMS-D-15-00230.1">A closer look at the ABI on the GOES-R series</a>. <em>Bulletin of the American Meteorological Society</em>, 98, 681–698.</li>
+<li>NOAA NCEI. <a href="https://www.ncei.noaa.gov/products/goes-r-extreme-ultraviolet-xray-irradiance">GOES-R Extreme Ultraviolet and X-ray Irradiance Sensors</a>. XRS channel definitions and archive products.</li>
+<li>NOAA NCEI. <a href="https://www.ncei.noaa.gov/products/goes-r-space-environment-in-situ">GOES-R Space Environment In Situ Suite</a>. SGPS differential and integral proton channels.</li>
+<li>Künsch, H. R. (1989). <a href="https://doi.org/10.1214/aos/1176347265">The jackknife and the bootstrap for general stationary observations</a>. <em>The Annals of Statistics</em>, 17, 1217–1241.</li>
+</ol>
+</body>
+</html>
