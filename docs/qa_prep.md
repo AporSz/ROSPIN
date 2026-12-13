@@ -66,3 +66,51 @@
 
 **Technical Backup:**
 - **Operational readiness boundary:** Uses only standard `ABI-L1b-RadF` `Rad` and `DQF` fields (`src/analysis/metrics.py` + `src/visualization/make_snow_stamp.py`) and is verified by 43+ automated tests, with next steps clearly scoped to gap-aware UTC lag permutations, formal event-vs-control tests, and independent particle-hit ground truth.
+
+---
+
+## Q7: "Isn't a null result just a failed experiment?"
+
+**30-Second Answer:**
+> "No—it's a bounded null, not a miss. Figure 1's empirical recovery curves inject synthetic spikes into real baseline scans and show the pipeline detects pixel-level hits at high efficiency once they clear roughly `+8σ`: `100%` for single-pixel and `2×2` `C02`, `95.0%` and `87.3%` for `C13`. So we didn't fail to look—we established what we could have seen and then didn't. The result sets a quantified ceiling on any operational-product particle signature over these windows, which is an informative measurement, not an empty search."
+
+**Technical Backup:**
+- **Bounded vs. weak distinction:** A weak experiment has unknown sensitivity; here sensitivity is measured. `data/exports/empirical_spike_recovery.csv` (recovery vs. injected amplitude, with Wilson CIs): at `+8σ`, single-pixel / `2×2` recovery is `100% / 100%` (`C02`, `1728` trials/cell) and `95.0% / 87.3%` (`C13`, `3456` trials/cell); below `~+6σ` efficiency falls off steeply (e.g. `C02` single-pixel `84.5%` at `+6σ`, `42.2%` at `+5σ`), which bounds where the method is blind.
+- **What the null bounds:** The absence of an FDR-significant proton association (`stats_summary.csv`: smallest zero-lag `p = 0.0359`, smallest `q = 0.5456` across 80 tests) is a statement about `≥+8σ`, `DQF == 0` candidate anomalies in the operational product—not a claim that no particles struck the detector.
+- **Guardrail:** Recovery curves use injected synthetic spikes on real scenes; they characterize detectability, not real particle-hit recall, which remains unmeasured without independent strike labels.
+
+---
+
+## Q8: "Why should we trust an n=3-event study?"
+
+**30-Second Answer:**
+> "We don't oversell it—this is a feasibility pilot, not a population study. We analyze five 24-hour windows in a deliberate three-vs-two design: three May–June 2024 storm periods against two non-storm controls—one `X4.5` flare with no proton event and one quiet baseline—all over the same fixed equatorial-Pacific box. That design is powered to demonstrate the method end-to-end and to separate storm from non-storm behavior qualitatively. It cannot estimate an event-rate distribution or a dose-response curve; those need many more events and independent labels, which we scope as next steps."
+
+**Technical Backup:**
+- **What the design supports:** method validation end-to-end (ingestion → detection → dual-satellite overlap audit → autocorrelation-aware inference), plus a controlled contrast—3 storm windows vs. `control_flare` (X-ray-only, protons at the `0.78 pfu` floor) vs. `baseline` (quiet, `0.89 pfu`)—so a proton-driven signal would have a place to appear.
+- **What it cannot support:** no event-rate or occurrence-frequency estimate, no calibrated dose-response, and no cross-site generalization; with 5 windows the `80`-test family is multiplicity-limited (`stats_summary.csv`, Bonferroni threshold `0.05/80 = 0.000625`).
+- **Guardrail:** conclusions are descriptive and window-specific; the five windows are a pilot sample, not a representative draw from all storms.
+
+---
+
+## Q9: "If the quality flags remove the real hits, didn't you test the wrong thing?"
+
+**30-Second Answer:**
+> "We tested exactly the product the question is about. `DQF == 0` is the calibrated, operational Level-1b radiance that NOAA/NESDIS and downstream users actually ingest for cloud masks, SST, and NWP assimilation. Our null is a statement about that operational product: over these windows, `≥+8σ` candidate anomalies in `DQF == 0` pixels show no FDR-significant proton association. That's the right target for an operational-impact question. Whether particles perturbed pixels that the quality flags later masked is a different, physics-level question we explicitly don't claim to answer."
+
+**Technical Backup:**
+- **Why the operational product is the intended target:** `DQF == 0` is what reaches forecasters and assimilation systems; a signal there is what would matter operationally. `src/analysis/metrics.py` restricts detection to `DQF == 0` pixels (`<25` eligible → `NaN` rate), with non-`DQF == 0` pixels filled by the `DQF == 0` median before filtering.
+- **Scope boundary, not a blind spot:** the pipeline measures candidate anomalies that survive operational quality control; it does not and cannot recover hits that upstream flags removed, because the dataset has no independent particle-strike labels (no missed-hit recall).
+- **Guardrail:** the null concerns the operational product, not the underlying detector physics; we do not claim particles failed to strike the focal plane.
+
+---
+
+## Q10: "Did you actually show anything positive?"
+
+**30-Second Answer:**
+> "Yes—a methods result. We show the detector responds to real scene variability: `C13` tracks convective cloud-edge texture 24 hours a day, and injected spikes are recovered on real scenes per Figure 1. More importantly, our two-satellite overlap audit and storm-vs-control ordering correctly attribute that coincidence to shared geography and weather, not space weather—the simultaneity excess is as large in the quiet baseline as in storms. That design actively prevents a naive false-positive 'we detected proton hits' conclusion, which is the contribution a careful sensitivity study should make."
+
+**Technical Backup:**
+- **Positive detection of real scene structure:** `C13` 24-hour thermal cloud-edge background (`~60,000 ppm` local-residual scale; `baseline` G16 mean `60,474 ppm`) and the empirical recovery curves (`empirical_spike_recovery.csv`) confirm the method detects genuine injected spikes on real scenes.
+- **Discriminators that prevent a false positive:** the G16/G18 geographic overlap audit (`g16_g18_spatial_independence.csv`, mean Jaccard `0.427–0.550`, coincident-cell fraction `0.621–0.960`) plus the storm-vs-control-vs-baseline contrast (`stats_summary.csv`, no FDR-significant proton association; smallest `q = 0.5456`) separate shared-scene coincidence from the space-weather hypothesis. The quiet-baseline-equals-storm simultaneity excess comes from the time-mismatch null (supplementary analysis in `g16_g18_time_mismatch_null.csv`; not in the tracked baseline exports or paper tables).
+- **Guardrail:** "method detects scene variability and correctly rejects a naive proton attribution" is a methods contribution; these remain candidate anomalies with no confirmed particle strikes and no proton-flux causation claim.
